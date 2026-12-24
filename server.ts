@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import type { JwtUser } from './types/backend';
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
@@ -68,20 +69,41 @@ const shouldLogRequests =
   process.env.LOG_REQUESTS === '1' ||
   (process.env.LOG_REQUESTS !== '0' && process.env.NODE_ENV !== 'test');
 
-function normalizeError(status: number, payload: any, requestId: string) {
-  if (payload?.success === false && payload?.error) {
-    return { ...payload, requestId };
+type AppRequest = Request & {
+  requestId?: string;
+  user?: JwtUser;
+};
+type ErrorPayload = {
+  success?: boolean;
+  error?: string | { code?: string; message?: string };
+  message?: string;
+  code?: string;
+  details?: unknown;
+  [key: string]: unknown;
+};
+
+function isErrorPayload(payload: unknown): payload is ErrorPayload {
+  return Boolean(payload && typeof payload === 'object');
+}
+
+function normalizeError(status: number, payload: unknown, requestId: string) {
+  const errorPayload = isErrorPayload(payload) ? payload : {};
+  const nestedError =
+    typeof errorPayload.error === 'object' && errorPayload.error ? errorPayload.error : undefined;
+
+  if (errorPayload.success === false && errorPayload.error) {
+    return { ...errorPayload, requestId };
   }
 
   const message =
-    payload?.error?.message ||
-    payload?.message ||
-    payload?.error ||
+    nestedError?.message ||
+    errorPayload.message ||
+    (typeof errorPayload.error === 'string' ? errorPayload.error : undefined) ||
     (status >= 500 ? '目前無法完成操作，請稍後再試。' : '這次操作沒有完成，請再試一次。');
 
   const code =
-    payload?.error?.code ||
-    payload?.code ||
+    nestedError?.code ||
+    errorPayload.code ||
     (status === 401
       ? 'UNAUTHORIZED'
       : status === 403
@@ -95,7 +117,7 @@ function normalizeError(status: number, payload: any, requestId: string) {
               : 'BAD_REQUEST');
 
   const passthrough: Record<string, unknown> = {};
-  if (payload && typeof payload === 'object') {
+  if (isErrorPayload(payload)) {
     Object.keys(payload).forEach((key) => {
       if (!['success', 'error', 'message', 'code', 'details', 'requestId'].includes(key)) {
         passthrough[key] = payload[key];
@@ -108,7 +130,7 @@ function normalizeError(status: number, payload: any, requestId: string) {
     error: {
       code,
       message,
-      details: payload?.details || null,
+      details: errorPayload.details || null,
     },
     requestId,
     ...passthrough,
@@ -117,7 +139,7 @@ function normalizeError(status: number, payload: any, requestId: string) {
 
 app.use((req: Request, res: Response, next: NextFunction) => {
   const requestId = req.header('x-request-id') || randomUUID();
-  (req as any).requestId = requestId;
+  (req as AppRequest).requestId = requestId;
   res.setHeader('x-request-id', requestId);
   next();
 });
@@ -153,7 +175,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   const originalJson = res.json.bind(res);
   res.json = ((payload: unknown) => {
     if (res.statusCode >= 400) {
-      const requestId = ((req as any).requestId as string) || 'unknown';
+      const requestId = (req as AppRequest).requestId || 'unknown';
       return originalJson(normalizeError(res.statusCode, payload, requestId));
     }
     return originalJson(payload);
@@ -191,8 +213,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   const startedAt = Date.now();
   res.on('finish', () => {
     const durationMs = Date.now() - startedAt;
-    const userId = (req as any).user?.id || 'guest';
-    const requestId = (req as any).requestId || 'unknown';
+    const typedReq = req as AppRequest;
+    const userId = typedReq.user?.id || 'guest';
+    const requestId = typedReq.requestId || 'unknown';
     const line = JSON.stringify({
       t: new Date().toISOString(),
       requestId,

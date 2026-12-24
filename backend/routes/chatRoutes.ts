@@ -10,6 +10,7 @@ import { getAiUsageEvents, getAiUsageSummary, recordAiUsage } from '../aiUsageLo
 import { isExpectedAiProviderFallback } from '../aiProviderError';
 
 type TypedRequest<TBody> = Request & { body: TBody };
+type RequestWithRequestId = Request & { requestId?: string };
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 type ChatSource = {
   id: string;
@@ -1544,7 +1545,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
           sources?: unknown[];
         };
         recordAiUsage({
-          requestId: ((req as any).requestId as string) || 'unknown',
+          requestId: (req as RequestWithRequestId).requestId || 'unknown',
           userId: user?.id ?? null,
           mode: body.mode,
           grounded: body.grounded,

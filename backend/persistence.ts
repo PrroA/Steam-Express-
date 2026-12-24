@@ -119,7 +119,7 @@ function replaceStateValue(state: AppState, key: PersistKey, value: unknown) {
     return;
   }
 
-  (state as any)[key] = value;
+  (state as Record<PersistKey, unknown>)[key] = value;
 }
 
 export function hydrateState(state: AppState) {
