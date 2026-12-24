@@ -11,7 +11,8 @@ test('mobile storefront keeps the header and support entry compact', async ({ pa
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await expect(page.getByRole('link', { name: 'STEAM PRACTICE' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'GOGO' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /查看遊戲/ })).toBeInViewport();
   await expect(page.getByRole('button', { name: '開啟選單' })).toBeVisible();
   await expect(page.getByRole('button', { name: '開啟客服入口' })).toHaveCount(0);
 

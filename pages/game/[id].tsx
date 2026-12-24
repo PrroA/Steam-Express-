@@ -56,19 +56,19 @@ export default function GameDetail() {
   }
 
   return (
-    <main className="steam-shell px-4 py-6 md:px-6">
-      <section className="mx-auto w-full max-w-6xl">
+    <main className="steam-shell purchase-flow">
+      <section className="shop-width">
         <Link href="/" className="mb-4 inline-block text-sm text-[#8fb8d5] transition hover:text-[#66c0f4]">
           ← 返回商店
         </Link>
 
         <div
           ref={highlightRef}
-          className={`steam-panel rounded-2xl p-4 transition-all md:p-6 ${
+          className={`scroll-mt-24 transition-all ${
             flashFromAlert ? 'ring-2 ring-[#66c0f4aa] shadow-[0_0_0_2px_rgba(102,192,244,0.25)]' : ''
           }`}
         >
-          <div className="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+          <div className="detail-layout">
             <GameGallery
               gameName={game.name}
               description={game.description}
@@ -76,7 +76,7 @@ export default function GameDetail() {
               selectedShot={selectedShot}
               onSelectShot={setSelectedShot}
             />
-            <div className="space-y-4">
+            <div className="buy-side">
               <PurchasePanel
                 priceInfo={priceInfo}
                 variants={game.variants}
@@ -87,11 +87,9 @@ export default function GameDetail() {
                 onGoToCart={() => router.push('/cart')}
               />
             </div>
-          </div>
-
-          <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_360px]">
+            <div className="detail-extras">
             <AiProductSummary game={game} />
-            <details className="rounded-xl border border-[#66c0f433] bg-[#132334] p-4">
+            <details className="shop-disclosure">
               <summary className="cursor-pointer text-sm font-bold text-[#d8e6f3]">
                 查看價格參考
               </summary>
@@ -99,10 +97,11 @@ export default function GameDetail() {
                 <PriceTrendChart gameId={game.id} currentPriceText={priceInfo.currentText} />
               </div>
             </details>
+            </div>
           </div>
         </div>
 
-        <details className="steam-panel mt-6 rounded-xl p-5">
+        <details className="shop-disclosure">
           <summary className="cursor-pointer text-xl font-black text-[#d8e6f3]">
             玩家心得與評論
           </summary>

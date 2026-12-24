@@ -86,25 +86,25 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-      <section className="steam-panel w-full max-w-md rounded-2xl p-7 md:p-8">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">建立帳號</p>
-        <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">加入 Steam Practice</h1>
-        <p className="mt-1 text-sm text-[#9eb4c8]">
+    <main className="account-entry">
+      <section>
+        <h1 className="mt-2 text-3xl font-black text-zinc-100">加入 GOGO</h1>
+        <p className="mt-1 text-sm text-zinc-400">
           建立帳號後可以追蹤願望清單、完成結帳，並在訂單中心查看付款進度。
         </p>
 
         <form onSubmit={handleRegister} noValidate className="mt-6 space-y-4">
           <div>
+            <label className="mb-1 block text-sm" htmlFor="username">帳號</label>
             <input
-              type="text"
+              type="text" autoComplete="username" id="username" aria-invalid={Boolean(errors.username)}
               name="username"
               data-testid="register-username"
               placeholder="帳號"
-              className={`w-full rounded-md border bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:outline-none ${
+              className={`w-full rounded-md border bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:outline-none ${
                 errors.username
                   ? 'border-[#ff8f8f] focus:border-[#ff8f8f]'
-                  : 'border-[#66c0f444] focus:border-[#66c0f4aa]'
+                  : 'border-zinc-700 focus:border-zinc-700'
               }`}
               value={formData.username}
               onChange={handleChange}
@@ -113,15 +113,16 @@ export default function RegisterPage() {
           </div>
 
           <div>
+            <label className="mb-1 block text-sm" htmlFor="email">Email</label>
             <input
-              type="email"
+              type="email" autoComplete="email" id="email" aria-invalid={Boolean(errors.email)}
               name="email"
               data-testid="register-email"
               placeholder="Email"
-              className={`w-full rounded-md border bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:outline-none ${
+              className={`w-full rounded-md border bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:outline-none ${
                 errors.email
                   ? 'border-[#ff8f8f] focus:border-[#ff8f8f]'
-                  : 'border-[#66c0f444] focus:border-[#66c0f4aa]'
+                  : 'border-zinc-700 focus:border-zinc-700'
               }`}
               value={formData.email}
               onChange={handleChange}
@@ -130,15 +131,16 @@ export default function RegisterPage() {
           </div>
 
           <div>
+            <label className="mb-1 block text-sm" htmlFor="password">密碼</label>
             <input
-              type="password"
+              type="password" autoComplete="new-password" id="password" aria-invalid={Boolean(errors.password)}
               name="password"
               data-testid="register-password"
               placeholder="密碼"
-              className={`w-full rounded-md border bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:outline-none ${
+              className={`w-full rounded-md border bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:outline-none ${
                 errors.password
                   ? 'border-[#ff8f8f] focus:border-[#ff8f8f]'
-                  : 'border-[#66c0f444] focus:border-[#66c0f4aa]'
+                  : 'border-zinc-700 focus:border-zinc-700'
               }`}
               value={formData.password}
               onChange={handleChange}
@@ -147,15 +149,16 @@ export default function RegisterPage() {
           </div>
 
           <div>
+            <label className="mb-1 block text-sm" htmlFor="confirmPassword">再次輸入密碼</label>
             <input
-              type="password"
+              type="password" autoComplete="new-password" id="confirmPassword" aria-invalid={Boolean(errors.confirmPassword)}
               name="confirmPassword"
               data-testid="register-confirm-password"
               placeholder="再次輸入密碼"
-              className={`w-full rounded-md border bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:outline-none ${
+              className={`w-full rounded-md border bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:outline-none ${
                 errors.confirmPassword
                   ? 'border-[#ff8f8f] focus:border-[#ff8f8f]'
-                  : 'border-[#66c0f444] focus:border-[#66c0f4aa]'
+                  : 'border-zinc-700 focus:border-zinc-700'
               }`}
               value={formData.confirmPassword}
               onChange={handleChange}
@@ -175,9 +178,9 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-[#9eb4c8]">
+        <p className="mt-4 text-center text-sm text-zinc-400">
           已經有帳號了？
-          <Link href="/login" className="ml-1 text-[#8fb8d5] transition hover:text-[#66c0f4]">
+          <Link href="/login" className="ml-1 text-zinc-400 transition hover:text-yellow-300">
             前往登入
           </Link>
         </p>

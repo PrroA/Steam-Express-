@@ -1,3 +1,4 @@
+import { MemberNav } from '../../components/MemberNav';
 import { useRouter } from 'next/router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -16,9 +17,9 @@ import { statusBadgeClass } from '../../components/orders/statusStyles';
 
 const fulfillmentClasses = {
   [FULFILLMENT_STATUS.PENDING_SHIPMENT]:
-    'bg-[#2f3b4a] text-[#9eb4c8] border-[#9eb4c855]',
+    'bg-[#2f3b4a] text-zinc-400 border-[#9eb4c855]',
   [FULFILLMENT_STATUS.SHIPPED]: 'bg-[#1f3550] text-[#8fd1ff] border-[#8fd1ff55]',
-  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-[#8bc53f] border-[#8bc53f55]',
+  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-yellow-300 border-[#8bc53f55]',
 };
 
 const paymentMethodLabels: Record<string, string> = {
@@ -118,10 +119,11 @@ export default function OrderDetail() {
 
   if (loading) {
     return (
-      <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="steam-panel w-full max-w-xl rounded-2xl p-10 text-center">
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[#66c0f4] border-t-transparent" />
-          <p className="mt-4 text-sm text-[#9eb4c8]">正在載入訂單明細...</p>
+      <main className="member-page">
+        <MemberNav />
+        <div className="mx-auto w-full max-w-xl rounded-lg p-10 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-yellow-300 border-t-transparent" />
+          <p className="mt-4 text-sm text-zinc-400">正在載入訂單明細...</p>
         </div>
       </main>
     );
@@ -129,10 +131,11 @@ export default function OrderDetail() {
 
   if (!order) {
     return (
-      <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="steam-panel w-full max-w-xl rounded-2xl p-8 text-center">
+      <main className="member-page">
+        <MemberNav />
+        <div className="mx-auto w-full max-w-xl rounded-lg p-8 text-center">
           <p className="text-2xl font-black text-[#ff9e9e]">找不到訂單</p>
-          <p className="mt-2 text-sm text-[#9eb4c8]">
+          <p className="mt-2 text-sm text-zinc-400">
             {errorMessage || '請確認訂單連結是否正確。'}
           </p>
           <Link href="/orders" className="steam-btn mt-5 inline-flex rounded-md px-5 py-2 text-sm">
@@ -144,16 +147,17 @@ export default function OrderDetail() {
   }
 
   return (
-    <main className="steam-shell px-4 py-6 pb-28 md:px-6 md:pb-6">
-      <section className="mx-auto w-full max-w-6xl">
+    <main className="member-page pb-28">
+        <MemberNav />
+      <section className="w-full">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <Link href="/orders" className="text-sm text-[#8fb8d5] transition hover:text-[#66c0f4]">
+          <Link href="/orders" className="text-sm text-zinc-400 transition hover:text-yellow-300">
             返回訂單中心
           </Link>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => router.push('/')}
-              className="rounded-md border border-[#66c0f455] bg-[#1b2f44] px-4 py-2 text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#24384d]"
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-800"
             >
               回到商店
             </button>
@@ -169,16 +173,16 @@ export default function OrderDetail() {
 
         <div
           ref={highlightRef}
-          className={`steam-panel rounded-2xl p-5 transition-all md:p-6 ${
+          className={`steam-panel rounded-lg p-5 transition-all md:p-6 ${
             flashFromAlert ? 'ring-2 ring-[#66c0f4aa] shadow-[0_0_0_2px_rgba(102,192,244,0.25)]' : ''
           }`}
         >
-          <h1 className="text-3xl font-black text-[#d8e6f3]">訂單明細</h1>
-          <p className="mt-1 text-sm text-[#9eb4c8]">訂單編號：{order.id}</p>
+          <h1 className="text-3xl font-black text-zinc-100">訂單明細</h1>
+          <p className="mt-1 text-sm text-zinc-400">訂單編號：{order.id}</p>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4">
-              <p className="text-xs text-[#9eb4c8]">訂單狀態</p>
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+              <p className="text-xs text-zinc-400">訂單狀態</p>
               <p className="mt-2">
                 <span
                   className={`inline-flex rounded-md border px-3 py-1 text-sm font-bold ${statusBadgeClass(
@@ -189,8 +193,8 @@ export default function OrderDetail() {
                 </span>
               </p>
             </div>
-            <div className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4">
-              <p className="text-xs text-[#9eb4c8]">出貨狀態</p>
+            <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+              <p className="text-xs text-zinc-400">出貨狀態</p>
               <p className="mt-2">
                 <span
                   className={`inline-flex rounded-md border px-3 py-1 text-sm font-bold ${fulfillmentBadgeClass(
@@ -201,17 +205,17 @@ export default function OrderDetail() {
                 </span>
               </p>
             </div>
-            <div className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4">
-              <p className="text-xs text-[#9eb4c8]">商品數量</p>
-              <p className="mt-1 text-2xl font-black text-[#d8e6f3]">{totalItems} 件</p>
+            <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+              <p className="text-xs text-zinc-400">商品數量</p>
+              <p className="mt-1 text-2xl font-black text-zinc-100">{totalItems} 件</p>
             </div>
-            <div className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4">
-              <p className="text-xs text-[#9eb4c8]">總金額</p>
-              <p className="mt-1 text-2xl font-black text-[#8bc53f]">${order.total.toFixed(2)}</p>
+            <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+              <p className="text-xs text-zinc-400">總金額</p>
+              <p className="mt-1 text-2xl font-black text-yellow-300">${order.total.toFixed(2)}</p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-[#66c0f433] bg-[#132434] p-4 text-sm text-[#9eb4c8]">
+          <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-400">
             <p>建立時間：{new Date(order.date).toLocaleString()}</p>
             {(order.customerInfo?.fullName ||
               order.customerInfo?.phone ||
@@ -219,7 +223,7 @@ export default function OrderDetail() {
               order.customerInfo?.shippingAddress ||
               order.customerInfo?.paymentMethod ||
               order.customerInfo?.orderNote) && (
-              <div className="mt-2 space-y-1 border-t border-[#66c0f433] pt-2">
+              <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
                 {order.customerInfo?.fullName && <p>收件人：{order.customerInfo.fullName}</p>}
                 {order.customerInfo?.phone && <p>電話：{order.customerInfo.phone}</p>}
                 {order.customerInfo?.contactEmail && <p>Email：{order.customerInfo.contactEmail}</p>}
@@ -234,7 +238,7 @@ export default function OrderDetail() {
               </div>
             )}
             {order.paymentDetails && (
-              <div className="mt-2 space-y-1 border-t border-[#66c0f433] pt-2">
+              <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
                 <p>交易編號：{order.paymentDetails.transactionId}</p>
                 <p>付款時間：{new Date(order.paymentDetails.paidAt).toLocaleString()}</p>
               </div>
@@ -243,7 +247,7 @@ export default function OrderDetail() {
               order.shippingDetails?.trackingNumber ||
               order.shippingDetails?.shippedAt ||
               order.shippingDetails?.deliveredAt) && (
-              <div className="mt-2 space-y-1 border-t border-[#66c0f433] pt-2">
+              <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
                 {order.shippingDetails?.carrier && <p>物流商：{order.shippingDetails.carrier}</p>}
                 {order.shippingDetails?.trackingNumber && (
                   <p>追蹤編號：{order.shippingDetails.trackingNumber}</p>
@@ -259,23 +263,23 @@ export default function OrderDetail() {
           </div>
         </div>
 
-        <div className="steam-panel mt-5 rounded-2xl p-5 md:p-6">
-          <h2 className="text-xl font-black text-[#d8e6f3]">商品明細</h2>
+        <div className="steam-panel mt-5 rounded-lg p-5 md:p-6">
+          <h2 className="text-xl font-black text-zinc-100">商品明細</h2>
           <ul className="mt-4 space-y-3">
             {order.items.map((item) => {
               const unitPrice = parsePrice(item.price);
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col gap-2 rounded-lg border border-[#66c0f433] bg-[#132434] p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-lg border border-zinc-700 bg-zinc-900 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="font-bold text-[#d8e6f3]">{item.name}</p>
-                    <p className="text-xs text-[#9eb4c8]">
+                    <p className="font-bold text-zinc-100">{item.name}</p>
+                    <p className="text-xs text-zinc-400">
                       單價 ${unitPrice.toFixed(2)} x {item.quantity}
                     </p>
                   </div>
-                  <p className="text-sm font-black text-[#8bc53f]">
+                  <p className="text-sm font-black text-yellow-300">
                     ${(unitPrice * item.quantity).toFixed(2)}
                   </p>
                 </li>
@@ -284,11 +288,11 @@ export default function OrderDetail() {
           </ul>
         </div>
 
-        <div className="steam-panel mt-5 rounded-2xl p-5 md:p-6">
-          <h2 className="text-xl font-black text-[#d8e6f3]">狀態紀錄</h2>
+        <div className="steam-panel mt-5 rounded-lg p-5 md:p-6">
+          <h2 className="text-xl font-black text-zinc-100">狀態紀錄</h2>
           <ul className="mt-4 space-y-2">
             {(order.statusHistory || []).length === 0 ? (
-              <li className="rounded-lg border border-[#66c0f433] bg-[#132434] p-4 text-sm text-[#9eb4c8]">
+              <li className="rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-400">
                 尚無狀態紀錄
               </li>
             ) : (
@@ -306,9 +310,9 @@ export default function OrderDetail() {
                     >
                       <Icon className="text-[12px] text-[#0f1822]" />
                     </span>
-                    <div className="rounded-lg border border-[#66c0f433] bg-[#132434] p-4">
+                    <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-[#d8e6f3]">
+                        <p className="text-sm font-bold text-zinc-100">
                           {getOrderStatusLabel(event.status)}
                         </p>
                         <span
@@ -319,8 +323,8 @@ export default function OrderDetail() {
                           #{index + 1}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[#8faac0]">{new Date(event.at).toLocaleString()}</p>
-                      {event.note && <p className="mt-2 text-xs text-[#9eb4c8]">{event.note}</p>}
+                      <p className="mt-1 text-xs text-zinc-400">{new Date(event.at).toLocaleString()}</p>
+                      {event.note && <p className="mt-2 text-xs text-zinc-400">{event.note}</p>}
                     </div>
                   </li>
                 );
@@ -329,11 +333,11 @@ export default function OrderDetail() {
           </ul>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#66c0f433] bg-[#0e1a26ee] p-3 backdrop-blur md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-700 bg-[#0e1a26ee] p-3 backdrop-blur md:hidden">
           <div className="mx-auto flex w-full max-w-6xl items-center gap-2">
             <button
               onClick={() => router.push('/orders')}
-              className="flex-1 rounded-md border border-[#66c0f455] bg-[#1b2f44] px-3 py-2 text-sm font-semibold text-[#d8e6f3]"
+              className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-semibold text-zinc-100"
             >
               返回訂單
             </button>

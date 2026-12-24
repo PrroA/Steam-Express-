@@ -18,13 +18,11 @@ export function AiRecommendationSection({
   if (!items.length) return null;
 
   return (
-    <section className="mb-7 rounded-xl border border-[#66c0f433] bg-[#122333] p-4">
+    <section className="mt-12 border-t border-white/10 pt-8">
       <div className="mb-4">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">AI 推薦</p>
-        <h2 className="mt-1 text-2xl font-black text-[#d8e6f3]">根據你最近的瀏覽推薦</h2>
-        <p className="mt-1 text-xs text-[#9eb4c8]">
-          推薦會參考最近看過、願望清單、購物車與價格區間，幫你更快縮小選擇。
-        </p>
+        <p className="text-xs font-bold tracking-[0.16em] text-[#ffe51e]">AI 推薦</p>
+        <h2 className="mt-1 text-2xl font-black text-[#fafafa]">為你挑選</h2>
+
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -36,10 +34,10 @@ export function AiRecommendationSection({
               onToggleCompare={onToggleCompare}
               isCompared={comparedIds.includes(item.game.id)}
             />
-            <div className="rounded-md border border-[#66c0f433] bg-[#132434] px-3 py-2">
-              <p className="text-xs font-bold text-[#8fd1ff]">AI 適合度 {item.score}%</p>
+            <div className="py-2">
+
               {item.reasons.map((reason) => (
-                <p key={reason} className="mt-1 text-xs text-[#b8d4e8]">
+                <p key={reason} className="mt-1 text-xs text-[#ffe51e]">
                   {reason}
                 </p>
               ))}

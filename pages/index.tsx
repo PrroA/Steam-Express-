@@ -1,14 +1,14 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
-import debounce from 'lodash.debounce';
+import { FiSearch } from 'react-icons/fi';
 import Link from 'next/link';
 import { Carousel } from '../components/Carousel';
 import { GameCard } from '../components/GameCard';
 import { AiRecommendationSection } from '../components/home/AiRecommendationSection';
 import { fetchGames as fetchGamesList } from '../services/storeService';
-import { buildAiRecommendations } from '../services/aiRecommendationService';
+import { usePlayer } from '../hooks/usePlayer';
+import { BudgetPlanner } from '../components/home/BudgetPlanner';
 import type { Game } from '../types/domain';
-import { buildClientPreferenceProfile } from '../utils/aiPreferenceProfile';
-import { getJourneyEvents, type JourneyEvent } from '../utils/journeyTracker';
+
 
 const compareStorageKey = 'compareGameIds';
 
@@ -23,28 +23,26 @@ export default function Home() {
   const [sortOrder, setSortOrder] = useState('default');
   const [priceRange, setPriceRange] = useState('all');
   const [comparedIds, setComparedIds] = useState<number[]>([]);
-  const [journeyEvents, setJourneyEvents] = useState<JourneyEvent[]>([]);
+  const player = usePlayer(games);
 
-  const fetchGames = useCallback(async (query: string) => {
+  const [failed, setFailed] = useState(false);
+  const fetchGames = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
     try {
-      const data = await fetchGamesList(query);
+      const data = await fetchGamesList();
       setGames(data);
     } catch (error) {
+      setFailed(true);
       console.error('商品載入失敗:', error);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const debouncedFetchGames = useMemo(() => debounce(fetchGames, 300), [fetchGames]);
-
   useEffect(() => {
-    setLoading(true);
-    debouncedFetchGames(searchQuery);
-    return () => {
-      debouncedFetchGames.cancel();
-    };
-  }, [searchQuery, debouncedFetchGames]);
+    fetchGames();
+  }, [fetchGames]);
 
   useEffect(() => {
     try {
@@ -58,19 +56,12 @@ export default function Home() {
     }
   }, []);
 
-  useEffect(() => {
-    const syncJourneyEvents = () => setJourneyEvents(getJourneyEvents(20));
-    syncJourneyEvents();
-    window.addEventListener('journey-events-updated', syncJourneyEvents);
-    window.addEventListener('storage', syncJourneyEvents);
-    return () => {
-      window.removeEventListener('journey-events-updated', syncJourneyEvents);
-      window.removeEventListener('storage', syncJourneyEvents);
-    };
-  }, []);
+
 
   const filteredGames = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
     const nextGames = games.filter((game) => {
+      if (!game.name.toLowerCase().includes(query)) return false;
       const price = parsePrice(game.price);
       if (priceRange === 'under20') return price < 20;
       if (priceRange === '20to50') return price >= 20 && price <= 50;
@@ -87,22 +78,11 @@ export default function Home() {
     }
 
     return nextGames;
-  }, [games, priceRange, sortOrder]);
+  }, [games, priceRange, sortOrder, searchQuery]);
 
   const hasActiveFilters = searchQuery.trim() !== '' || sortOrder !== 'default' || priceRange !== 'all';
 
-  const aiRecommendations = useMemo(() => {
-    if (journeyEvents.length === 0 || games.length === 0) return [];
-    const profile = buildClientPreferenceProfile();
-    if (profile.interactedGameIds.length === 0 && profile.topKeywords.length === 0) return [];
-    const recentlyViewedGames = games.filter((game) => profile.recentlyViewedIds.includes(game.id));
-    return buildAiRecommendations({
-      games,
-      recentlyViewedGames,
-      preference: profile,
-      limit: 3,
-    });
-  }, [games, journeyEvents]);
+
 
   const clearFilters = useCallback(() => {
     setSearchQuery('');
@@ -119,47 +99,22 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="steam-shell pb-8">
-      <Carousel />
-
-      <section className="mx-auto mt-6 w-[95%] max-w-6xl">
-        <section className="mb-5 rounded-xl border border-[#66c0f433] bg-[#122333] p-4">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">購物流程</p>
-              <h2 className="mt-1 text-xl font-black text-[#d8e6f3]">先挑商品，再比較與結帳</h2>
-              <p className="mt-1 max-w-2xl text-sm leading-6 text-[#b9d1e3]">
-                商品頁可以加入購物車、收藏到願望清單，也能把 2 到 3 款遊戲加入比較；付款或訂單問題可交給 AI 客服協助整理。
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="#games" className="steam-btn rounded-md px-4 py-2 text-sm">
-                查看商品
-              </Link>
-              <Link
-                href="/ChatPage"
-                className="rounded-md border border-[#66c0f455] bg-[#1b2f44] px-4 py-2 text-sm font-bold text-[#d8e6f3] transition hover:bg-[#24384d]"
-              >
-                詢問 AI 客服
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        <div id="games" className="mb-5 flex flex-col gap-4 rounded-xl border border-[#66c0f433] bg-[#122333] p-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">商品列表</p>
-            <h2 className="mt-1 text-2xl font-black text-[#d8e6f3]">目前上架商品</h2>
-            <p className="mt-1 text-xs text-[#8faac0]">
-              目前顯示 {filteredGames.length} / {games.length} 款
-            </p>
-          </div>
-
-          <div className="grid w-full gap-3 md:w-auto md:grid-cols-[minmax(220px,320px)_160px_150px]">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-[#8faac0]">搜尋</span>
-              <input
-                type="text"
+    <main className="steam-shell shop-home">
+      {loading ? <div className="spot-inner animate-pulse bg-white/5" aria-hidden /> : <Carousel games={games} />}
+      <section className="shop-width shop-list">
+        {games.length > 0 && <BudgetPlanner key={player.accountKey} player={player} />}
+        <AiRecommendationSection
+          items={hasActiveFilters ? [] : player.recommendations}
+          comparedIds={comparedIds}
+          onToggleCompare={handleToggleCompare}
+        />
+        <div id="games" className="shop-toolbar">
+          <h2>探索遊戲 <span aria-live="polite">{loading ? '' : filteredGames.length + ' 款'}</span></h2>
+          <div className="shop-filters">
+            <label className="shop-search">
+              <FiSearch />
+              <input id="game-search" aria-label="搜尋遊戲名稱"
+                type="search"
                 placeholder="搜尋遊戲名稱..."
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
@@ -167,7 +122,7 @@ export default function Home() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-[#8faac0]">排序</span>
+              <span className="sr-only">排序</span>
               <select
                 value={sortOrder}
                 onChange={(event) => setSortOrder(event.target.value)}
@@ -179,7 +134,7 @@ export default function Home() {
               </select>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-[#8faac0]">價格</span>
+              <span className="sr-only">價格</span>
               <select
                 value={priceRange}
                 onChange={(event) => setPriceRange(event.target.value)}
@@ -237,13 +192,7 @@ export default function Home() {
           </div>
         )}
 
-        <AiRecommendationSection
-          items={aiRecommendations}
-          comparedIds={comparedIds}
-          onToggleCompare={handleToggleCompare}
-        />
-
-        {loading ? (
+        {failed ? <div className="py-12 text-center">商品載入失敗，<button className="underline" onClick={fetchGames}>重新載入</button></div> : loading ? (
           <div className="steam-panel flex min-h-44 items-center justify-center rounded-xl p-10">
             <div className="flex flex-col items-center">
               <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#66c0f4] border-t-transparent" />
@@ -251,7 +200,7 @@ export default function Home() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="shop-grid">
             {filteredGames.length === 0 ? (
               <div className="steam-panel col-span-full rounded-xl p-10 text-center text-[#9eb4c8]">
                 <p>找不到符合條件的商品。</p>
@@ -277,6 +226,8 @@ export default function Home() {
             )}
           </div>
         )}
+
+
       </section>
     </main>
   );

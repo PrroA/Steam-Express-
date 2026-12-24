@@ -1,3 +1,5 @@
+import { IoGameController } from 'react-icons/io5';
+import { FiMessageCircle, FiSearch } from 'react-icons/fi';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback } from 'react';
@@ -43,13 +45,22 @@ export function Header() {
   const handleCloseMenu = useCallback(() => setIsMenuOpen(false), [setIsMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#66c0f433] bg-[#0d1824e8] backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-6">
-        <Link href="/" className="text-xl font-extrabold tracking-[0.2em] text-[#c8dff3] md:text-2xl">
-          STEAM PRACTICE
+    <header className="shop-header sticky top-0 z-40">
+      <div className="shop-width shop-nav">
+        <Link href="/" className="shop-logo"><IoGameController />GOGO</Link>
+        {!isLoggedIn && (
+          <div className="shop-links hidden lg:flex">
+            <Link href="/" aria-current={router.pathname === '/' ? 'page' : undefined}>遊戲商店</Link>
+            <Link href="/compare">遊戲比較</Link>
+            <Link href="/ChatPage"><FiMessageCircle />詢問 AI 客服</Link>
+          </div>
+        )}
+        <Link href="/#games" className="shop-find" aria-label="搜尋遊戲" title="搜尋遊戲"
+          onClick={() => document.getElementById('game-search')?.focus({ preventScroll: true })}>
+          <FiSearch />
         </Link>
 
-        <nav className="hidden items-center gap-2 md:flex">
+        <nav className="hidden items-center gap-2 lg:flex">
           {visibleNavItems.map((item) => (
             <NavItem key={item.href} href={item.href} label={item.label} />
           ))}
@@ -70,7 +81,8 @@ export function Header() {
           <AuthControls isLoggedIn={isLoggedIn} authUser={authUser} isAdmin={isAdmin} onLogout={handleLogout} />
         </nav>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
+          <Link href="/ChatPage" aria-label="詢問 AI 客服" className="p-2 text-xl"><FiMessageCircle /></Link>
           <AlertBell
             unreadCount={unreadCount}
             isAlertOpen={isAlertOpen}

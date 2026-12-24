@@ -32,8 +32,8 @@ test('main user-facing pages do not expose engineering copy', async ({ page, req
   const token = await loginToken(request, account);
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '找到下一款想玩的遊戲' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '先挑商品，再比較與結帳' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '探索遊戲' })).toBeVisible();
   await expectUserFacingCopy(page, 'home');
 
   await page.goto('/login');
@@ -43,7 +43,7 @@ test('main user-facing pages do not expose engineering copy', async ({ page, req
   await page.goto('/');
   await page.evaluate((value) => localStorage.setItem('token', value), token);
 
-  const firstGameLink = page.getByRole('link', { name: '查看商品' }).nth(1);
+  const firstGameLink = page.getByRole('link', { name: '查看商品' }).first();
   await expect(firstGameLink).toBeVisible();
   await firstGameLink.click();
   await expect(page.getByTestId('ai-product-summary')).toBeVisible();

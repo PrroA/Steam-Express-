@@ -1,3 +1,4 @@
+import { MemberNav } from '../components/MemberNav';
 import { useEffect, useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { loadStripe } from '@stripe/stripe-js';
@@ -163,17 +164,17 @@ export default function OrdersPage() {
   }
 
   return (
-    <main className="steam-shell px-4 py-6 md:px-6">
-      <section className="mx-auto w-full max-w-6xl">
-        <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">訂單中心</p>
-        <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">我的訂單</h1>
-        <p className="mt-1 text-sm text-[#9eb4c8]">
+    <main className="member-page">
+        <MemberNav />
+      <section className="w-full">
+        <h1 className="mt-2 text-3xl font-black text-zinc-100">我的訂單</h1>
+        <p className="mt-1 text-sm text-zinc-400">
           查看訂單狀態、完成付款，或再次購買喜歡的遊戲。
         </p>
 
         {isPaymentSuccess && <PaymentSuccessBanner successOrderId={successOrderId} />}
 
-        {loading && <p className="mt-3 text-sm text-[#9eb4c8]">正在更新訂單...</p>}
+        {loading && <p className="mt-3 text-sm text-zinc-400">正在更新訂單...</p>}
         {error && (
           <div className="mt-3 rounded-md border border-[#ff9e9e66] bg-[#4a202a] px-3 py-2 text-sm text-[#ffd6d6]">
             訂單暫時沒有更新成功，請稍後再試。
@@ -182,37 +183,7 @@ export default function OrdersPage() {
 
         <OrderActionSummary orders={orders} />
 
-        <section className="mt-5 rounded-2xl border border-[#66c0f433] bg-[#132434] p-4">
-          <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">篩選訂單</p>
-          <h2 className="mt-2 text-xl font-black text-[#d8e6f3]">快速找到訂單</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {statusFilters.map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                onClick={() => setStatusFilter(filter.id)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-                  statusFilter === filter.id
-                    ? 'border-[#66c0f4aa] bg-[#1a3b53] text-[#d8e6f3]'
-                    : 'border-[#66c0f433] bg-[#11202f] text-[#9eb4c8] hover:bg-[#1a3044]'
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-          <input
-            value={orderKeyword}
-            onChange={(event) => setOrderKeyword(event.target.value)}
-            placeholder="輸入訂單編號，例如 8a4f"
-            className="mt-3 w-full rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
-          />
-          <p className="mt-2 text-xs text-[#8faac0]">
-            目前顯示 {filteredOrders.length} / {orders.length} 筆
-          </p>
-        </section>
-
-        <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_1fr]">
+        <div id="order-actions" className="order-actions">
           <OrderOperationsPanel
             orders={orders}
             selectedOrder={selectedOrder}
@@ -235,20 +206,47 @@ export default function OrdersPage() {
           />
         </div>
 
+        <section className="order-filters" aria-label="篩選訂單">
+          <div className="flex flex-wrap gap-2">
+            {statusFilters.map((filter) => (
+              <button
+                key={filter.id}
+                type="button"
+                onClick={() => setStatusFilter(filter.id)}
+                aria-pressed={statusFilter === filter.id}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+          <input type="search" aria-label="搜尋訂單編號"
+            value={orderKeyword}
+            onChange={(event) => setOrderKeyword(event.target.value)}
+            placeholder="輸入訂單編號，例如 8a4f"
+            className="mt-3 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
+          />
+          <p className="mt-2 text-xs text-zinc-400">
+            目前顯示 {filteredOrders.length} / {orders.length} 筆
+          </p>
+        </section>
+
         {filteredOrders.length > 0 ? (
           <OrderList
             orders={filteredOrders}
             selectedOrderId={selectedOrder?.id}
-            onSelectOrder={setSelectedOrder}
+            onSelectOrder={(order) => {
+              setSelectedOrder(order);
+              document.getElementById('order-actions')?.scrollIntoView({ block: 'start' });
+            }}
             onViewOrderDetail={handleViewOrderDetail}
             onReorder={handleReorder}
             reorderingOrderId={reorderingOrderId}
             focusOrderId={spotlightOrderId}
           />
         ) : (
-          <div className="steam-panel mt-5 rounded-2xl border border-[#66c0f433] p-6 text-center">
-            <p className="text-lg font-black text-[#d8e6f3]">沒有符合條件的訂單</p>
-            <p className="mt-2 text-sm text-[#9eb4c8]">可以調整篩選條件，或回到商店建立新的訂單。</p>
+          <div className="steam-panel mt-5 rounded-lg border border-zinc-700 p-6 text-center">
+            <p className="text-lg font-black text-zinc-100">沒有符合條件的訂單</p>
+            <p className="mt-2 text-sm text-zinc-400">可以調整篩選條件，或回到商店建立新的訂單。</p>
           </div>
         )}
 

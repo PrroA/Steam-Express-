@@ -1,3 +1,4 @@
+import { rememberView } from './usePlayer';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { addToCart } from '../services/cartService';
@@ -108,6 +109,7 @@ export function useGameDetail({ id, isReady }: UseGameDetailParams): UseGameDeta
   useEffect(() => {
     if (!game) return;
     try {
+      rememberView(game.id);
       const key = 'recentlyViewedGames';
       const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
@@ -136,8 +138,6 @@ export function useGameDetail({ id, isReady }: UseGameDetailParams): UseGameDeta
     const source = game?.image || '/vercel.svg';
     return [
       { id: 'hero', src: source, label: '主視覺', objectPosition: 'center' },
-      { id: 'shot1', src: source, label: '玩法畫面', objectPosition: 'top' },
-      { id: 'shot2', src: source, label: '場景畫面', objectPosition: 'bottom' },
     ];
   }, [game?.image]);
 
@@ -145,14 +145,7 @@ export function useGameDetail({ id, isReady }: UseGameDetailParams): UseGameDeta
     const selectedVariant =
       game?.variants?.find((variant) => variant.id === selectedVariantId) || game?.variants?.[0];
     const currentText = selectedVariant?.price || game?.price || '$0.00';
-    const current = parseFloat((currentText || '$0').replace('$', '')) || 0;
-    const original = current > 0 ? current * 1.35 : 1;
-    const discount = Math.min(70, Math.max(5, Math.round((1 - current / original) * 100)));
-    return {
-      currentText,
-      originalText: `$${original.toFixed(2)}`,
-      discount,
-    };
+    return { currentText };
   }, [game?.price, game?.variants, selectedVariantId]);
 
   const numericGameId = useMemo(() => Number(gameId), [gameId]);

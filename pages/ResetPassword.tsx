@@ -29,19 +29,18 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-      <section className="steam-panel w-full max-w-md rounded-2xl p-7 md:p-8">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">忘記密碼</p>
-        <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">找回你的帳號</h1>
-        <p className="mt-1 text-sm text-[#9eb4c8]">輸入帳號或 Email，我們會提供重設密碼的方式。</p>
+    <main className="account-entry">
+      <section>
+        <h1 className="mt-2 text-3xl font-black text-zinc-100">找回你的帳號</h1>
+        <p className="mt-1 text-sm text-zinc-400">輸入帳號或 Email，我們會提供重設密碼的方式。</p>
 
         <form onSubmit={handleForgotPassword} className="mt-6 space-y-4">
           <input
-            type="text"
+            type="text" autoComplete="username" aria-label="輸入帳號或 Email"
             placeholder="輸入帳號或 Email"
             value={accountInput}
             onChange={(event) => setAccountInput(event.target.value)}
-            className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+            className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
             required
           />
           <button type="submit" className="steam-btn w-full rounded-md py-2.5 text-sm">
@@ -49,17 +48,17 @@ export default function ForgotPasswordPage() {
           </button>
         </form>
 
-        {message && <p className={`mt-4 text-sm ${isError ? 'text-[#ff9e9e]' : 'text-[#8bc53f]'}`}>{message}</p>}
+        {message && <p className={`mt-4 text-sm ${isError ? 'text-[#ff9e9e]' : 'text-yellow-300'}`}>{message}</p>}
 
         {resetCode && !emailSent && (
-          <div className="mt-4 rounded-lg border border-[#66c0f455] bg-[#102131] p-3">
-            <p className="text-xs text-[#8faac0]">本機展示驗證碼，15 分鐘內有效。</p>
-            <p className="mt-1 break-all text-sm font-bold text-[#d8e6f3]">{resetCode}</p>
+          <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-3">
+            <p className="text-xs text-zinc-400">本機展示驗證碼，15 分鐘內有效。</p>
+            <p className="mt-1 break-all text-sm font-bold text-zinc-100">{resetCode}</p>
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
                 onClick={() => navigator.clipboard.writeText(resetCode)}
-                className="rounded-md border border-[#66c0f455] bg-[#1b2f44] px-3 py-2 text-xs font-semibold text-[#d8e6f3] transition hover:bg-[#24384d]"
+                className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-800"
               >
                 複製驗證碼
               </button>
@@ -75,15 +74,15 @@ export default function ForgotPasswordPage() {
         )}
 
         {resetUrl && !emailSent && (
-          <div className="mt-3 rounded-lg border border-[#66c0f455] bg-[#102131] p-3">
-            <p className="text-xs text-[#8faac0]">本機展示重設連結：</p>
-            <p className="mt-1 break-all text-sm font-bold text-[#d8e6f3]">{resetUrl}</p>
+          <div className="mt-3 rounded-lg border border-zinc-700 bg-zinc-900 p-3">
+            <p className="text-xs text-zinc-400">本機展示重設連結：</p>
+            <p className="mt-1 break-all text-sm font-bold text-zinc-100">{resetUrl}</p>
           </div>
         )}
 
-        <p className="mt-4 text-sm text-[#9eb4c8]">
+        <p className="mt-4 text-sm text-zinc-400">
           記得密碼了？
-          <Link href="/login" className="ml-1 text-[#8fb8d5] transition hover:text-[#66c0f4]">
+          <Link href="/login" className="ml-1 text-zinc-400 transition hover:text-yellow-300">
             回到登入
           </Link>
         </p>

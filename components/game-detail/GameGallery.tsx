@@ -24,12 +24,8 @@ export function GameGallery({
 }: GameGalleryProps) {
   return (
     <div>
-      <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">GAME DETAILS</p>
-      <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">{gameName}</h1>
-      <p className="mt-3 text-sm text-[#9eb4c8]">{description}</p>
-
-      <div className="relative mt-5 aspect-video overflow-hidden rounded-xl border border-[#66c0f444] bg-[#102030]">
-        <Image
+      <div className="relative aspect-video overflow-hidden rounded-lg bg-zinc-900">
+        <Image sizes="(min-width:1024px) 58vw, 100vw"
           src={shots[selectedShot].src}
           alt={`${gameName}-${shots[selectedShot].label}`}
           fill
@@ -38,7 +34,9 @@ export function GameGallery({
         />
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-3">
+      <h1 className="mt-5 break-words text-3xl font-black md:text-5xl">{gameName}</h1>
+      <p className="mt-2 text-zinc-300">{description}</p>
+      {shots.length > 1 && <div className="mt-3 grid grid-cols-3 gap-3">
         {shots.map((shot, index) => (
           <button
             key={shot.id}
@@ -61,7 +59,7 @@ export function GameGallery({
             </span>
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

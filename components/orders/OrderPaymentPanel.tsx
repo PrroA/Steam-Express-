@@ -29,19 +29,19 @@ export function OrderPaymentPanel({
   );
 
   return (
-    <div className="steam-panel rounded-2xl border border-[#66c0f433] p-5">
-      <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">付款</p>
-      <h2 className="mt-1 text-xl font-black text-[#d8e6f3]">完成這筆訂單</h2>
-      <p className="mt-1 text-sm text-[#9eb4c8]">
+    <div className="steam-panel rounded-lg border border-zinc-700 p-5">
+      <p className="text-xs font-bold tracking-[0.14em] text-zinc-400">付款</p>
+      <h2 className="mt-1 text-xl font-black text-zinc-100">完成這筆訂單</h2>
+      <p className="mt-1 text-sm text-zinc-400">
         待付款訂單會在這裡完成付款；付款完成後，狀態會自動更新。
       </p>
 
-      <div className="mt-4 rounded-lg border border-[#66c0f433] bg-[#132434] p-4">
-        <p className="text-xs font-bold tracking-[0.12em] text-[#8fb8d5]">目前訂單</p>
+      <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+        <p className="text-xs font-bold tracking-[0.12em] text-zinc-400">目前訂單</p>
         {selectedOrder ? (
           <>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-[#d8e6f3]">訂單 {selectedOrder.id.slice(0, 8)}...</p>
+              <p className="text-sm font-bold text-zinc-100">訂單 {selectedOrder.id.slice(0, 8)}...</p>
               <span
                 className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${
                   statusBadgeClass(selectedOrder.status)
@@ -51,23 +51,23 @@ export function OrderPaymentPanel({
               </span>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-md border border-[#66c0f433] bg-[#102131] p-2">
-                <p className="text-[#8faac0]">商品數量</p>
-                <p className="mt-1 font-bold text-[#d8e6f3]">{selectedOrderItemCount} 件</p>
+              <div className="rounded-md border border-zinc-700 bg-zinc-900 p-2">
+                <p className="text-zinc-400">商品數量</p>
+                <p className="mt-1 font-bold text-zinc-100">{selectedOrderItemCount} 件</p>
               </div>
-              <div className="rounded-md border border-[#66c0f433] bg-[#102131] p-2">
-                <p className="text-[#8faac0]">應付金額</p>
-                <p className="mt-1 font-black text-[#8bc53f]">${selectedOrder.total.toFixed(2)}</p>
+              <div className="rounded-md border border-zinc-700 bg-zinc-900 p-2">
+                <p className="text-zinc-400">應付金額</p>
+                <p className="mt-1 font-black text-yellow-300">${selectedOrder.total.toFixed(2)}</p>
               </div>
             </div>
           </>
         ) : (
-          <p className="mt-2 text-sm text-[#9eb4c8]">請先選擇一筆待付款訂單。</p>
+          <p className="mt-2 text-sm text-zinc-400">請先選擇一筆待付款訂單。</p>
         )}
       </div>
 
       {selectedOrder?.status !== ORDER_STATUS.PENDING ? (
-        <p className="mt-4 rounded-lg border border-[#66c0f433] bg-[#132434] p-4 text-sm text-[#9eb4c8]">
+        <p className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-400">
           這筆訂單目前不需要付款。若付款未成功，可以先選擇重新付款。
         </p>
       ) : clientSecret && stripePromise ? (
@@ -114,8 +114,8 @@ function DemoPaymentFallback({
   };
 
   return (
-    <div className="mt-4 rounded-lg border border-[#66c0f433] bg-[#132434] p-4 text-sm text-[#9eb4c8]">
-      <p className="font-bold text-[#d8e6f3]">信用卡付款暫時無法使用</p>
+    <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-400">
+      <p className="font-bold text-zinc-100">信用卡付款暫時無法使用</p>
       <p className="mt-2 text-[#ffd079]">
         {errorMessage || '你可以先用快速付款完成這筆訂單，或稍後再回來嘗試信用卡付款。'}
       </p>
@@ -124,7 +124,7 @@ function DemoPaymentFallback({
         data-testid="demo-quick-pay"
         onClick={handleQuickPay}
         disabled={quickPayLoading}
-        className="mt-3 w-full rounded-md border border-[#66c0f455] bg-[#1b2f44] py-2.5 text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#24384d] disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-3 w-full rounded-md border border-zinc-700 bg-zinc-900 py-2.5 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {quickPayLoading ? '付款處理中...' : '快速完成付款'}
       </button>
@@ -220,11 +220,11 @@ function CheckoutForm({
 
   return (
     <form onSubmit={handleSubmit} data-testid="stripe-payment-form" className="mt-4 space-y-3">
-      <div data-testid="stripe-card-box" className="rounded-lg border border-[#66c0f444] bg-[#132434] p-4">
-        <p className="mb-3 text-sm font-bold text-[#d8e6f3]">信用卡資料</p>
+      <div data-testid="stripe-card-box" className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+        <p className="mb-3 text-sm font-bold text-zinc-100">信用卡資料</p>
         <CardElement options={cardOptions} />
-        <details className="mt-3 text-xs text-[#8faac0]">
-          <summary className="cursor-pointer font-semibold text-[#9eb4c8]">測試卡資訊</summary>
+        <details className="mt-3 text-xs text-zinc-400">
+          <summary className="cursor-pointer font-semibold text-zinc-400">測試卡資訊</summary>
           <p className="mt-2">測試卡號：4242 4242 4242 4242，到期日可填未來月份，CVC 任意三碼。</p>
         </details>
       </div>
@@ -241,7 +241,7 @@ function CheckoutForm({
         data-testid="demo-quick-pay"
         onClick={handleQuickPay}
         disabled={quickPayLoading || loading}
-        className="w-full rounded-md border border-[#66c0f455] bg-[#1b2f44] py-2.5 text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#24384d] disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-md border border-zinc-700 bg-zinc-900 py-2.5 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {quickPayLoading ? '付款處理中...' : '快速完成付款'}
       </button>

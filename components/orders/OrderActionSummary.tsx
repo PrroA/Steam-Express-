@@ -12,14 +12,8 @@ export function OrderActionSummary({ orders }: OrderActionSummaryProps) {
   const latestOrder = [...orders].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
 
   return (
-    <section className="mt-5 rounded-2xl border border-[#66c0f433] bg-[#132434] p-4">
-      <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">訂單提醒</p>
-      <h2 className="mt-2 text-xl font-black text-[#d8e6f3]">待處理訂單</h2>
-      <p className="mt-1 text-sm text-[#9eb4c8]">
-        先處理待付款或付款未成功的訂單，完成後即可在訂單列表追蹤狀態。
-      </p>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label="訂單提醒">
+      <div className="member-stats">
         <SummaryCard label="待付款" value={`${unpaidCount} 筆`} highlight={unpaidCount > 0} />
         <SummaryCard label="付款未成功" value={`${failedCount} 筆`} danger={failedCount > 0} />
         <SummaryCard label="付款完成" value={`${paidCount} 筆`} />
@@ -40,11 +34,11 @@ function SummaryCard({
   highlight?: boolean;
   danger?: boolean;
 }) {
-  const textClass = danger ? 'text-[#ff9e9e]' : highlight ? 'text-[#ffcf5a]' : 'text-[#d8e6f3]';
+  const textClass = danger ? 'text-[#ff9e9e]' : highlight ? 'text-[#ffcf5a]' : 'text-zinc-100';
 
   return (
-    <div className="rounded-lg border border-[#66c0f433] bg-[#102131] p-3">
-      <p className="text-xs text-[#8faac0]">{label}</p>
+    <div className="border-l border-zinc-700 pl-3">
+      <p className="text-xs text-zinc-400">{label}</p>
       <p className={`mt-1 text-lg font-black ${textClass}`}>{value}</p>
     </div>
   );

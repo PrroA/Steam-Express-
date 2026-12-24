@@ -10,9 +10,9 @@ import {
 import { statusBadgeClass } from './statusStyles';
 
 const fulfillmentClasses = {
-  [FULFILLMENT_STATUS.PENDING_SHIPMENT]: 'bg-[#2f3b4a] text-[#9eb4c8] border-[#9eb4c855]',
+  [FULFILLMENT_STATUS.PENDING_SHIPMENT]: 'bg-[#2f3b4a] text-zinc-400 border-[#9eb4c855]',
   [FULFILLMENT_STATUS.SHIPPED]: 'bg-[#1f3550] text-[#8fd1ff] border-[#8fd1ff55]',
-  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-[#8bc53f] border-[#8bc53f55]',
+  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-yellow-300 border-[#8bc53f55]',
 };
 
 function fulfillmentBadgeClass(status?: Order['fulfillmentStatus']) {
@@ -45,13 +45,13 @@ export function OrderOperationsPanel({
   reorderingOrderId,
 }: OrderOperationsPanelProps) {
   return (
-    <div className="steam-panel rounded-2xl border border-[#66c0f433] p-5">
-      <h2 className="text-xl font-black text-[#d8e6f3]">訂單操作</h2>
+    <div className="steam-panel rounded-lg border border-zinc-700 p-5">
+      <h2 className="text-xl font-black text-zinc-100">訂單操作</h2>
 
       {orders.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-[#66c0f433] bg-[#132434] p-4">
-          <p className="text-base font-bold text-[#d8e6f3]">目前還沒有訂單</p>
-          <p className="mt-2 text-sm leading-6 text-[#9eb4c8]">
+        <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+          <p className="text-base font-bold text-zinc-100">目前還沒有訂單</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-400">
             先到商店挑一款遊戲加入購物車，完成結帳後就能在這裡付款與追蹤狀態。
           </p>
           <Link href="/" className="steam-btn mt-4 inline-flex rounded-md px-4 py-2 text-sm">
@@ -60,12 +60,12 @@ export function OrderOperationsPanel({
         </div>
       ) : (
         <>
-          <label className="mt-4 block text-sm text-[#9eb4c8]">選擇訂單</label>
+          <label className="mt-4 block text-sm text-zinc-400">選擇訂單</label>
           <select
             value={selectedOrder?.id || ''}
             onChange={(event) => onSelectOrderById(event.target.value)}
             disabled={isOperating}
-            className="mt-2 w-full rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] focus:border-[#66c0f4aa] focus:outline-none"
+            className="mt-2 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 focus:border-zinc-700 focus:outline-none"
           >
             {orders.map((order) => (
               <option key={order.id} value={order.id}>
@@ -74,12 +74,12 @@ export function OrderOperationsPanel({
             ))}
           </select>
 
-          <div className="mt-4 rounded-lg border border-[#66c0f433] bg-[#132434] p-4">
-            <p className="text-xs text-[#9eb4c8]">總金額</p>
-            <p className="mt-1 text-3xl font-black text-[#8bc53f]">
+          <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4">
+            <p className="text-xs text-zinc-400">總金額</p>
+            <p className="mt-1 text-3xl font-black text-yellow-300">
               ${selectedOrder?.total?.toFixed(2) || '0.00'}
             </p>
-            <p className="mt-2 text-xs text-[#9eb4c8]">
+            <p className="mt-2 text-xs text-zinc-400">
               訂單狀態
               <span
                 className={`ml-2 inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${statusBadgeClass(
@@ -89,7 +89,7 @@ export function OrderOperationsPanel({
                 {getOrderStatusLabel(selectedOrder?.status)}
               </span>
             </p>
-            <p className="mt-2 text-xs text-[#9eb4c8]">
+            <p className="mt-2 text-xs text-zinc-400">
               出貨狀態
               <span
                 className={`ml-2 inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${fulfillmentBadgeClass(
@@ -99,14 +99,14 @@ export function OrderOperationsPanel({
                 {getFulfillmentStatusLabel(selectedOrder?.fulfillmentStatus)}
               </span>
             </p>
-            <p className="mt-2 text-xs text-[#8faac0]">
+            <p className="mt-2 text-xs text-zinc-400">
               建立時間：{selectedOrder?.date ? new Date(selectedOrder.date).toLocaleString() : '時間不明'}
             </p>
             {(selectedOrder?.customerInfo?.fullName ||
               selectedOrder?.customerInfo?.phone ||
               selectedOrder?.customerInfo?.contactEmail ||
               selectedOrder?.customerInfo?.shippingAddress) && (
-              <div className="mt-3 space-y-1 border-t border-[#66c0f433] pt-2 text-xs text-[#9eb4c8]">
+              <div className="mt-3 space-y-1 border-t border-zinc-700 pt-2 text-xs text-zinc-400">
                 {selectedOrder?.customerInfo?.fullName && <p>收件人：{selectedOrder.customerInfo.fullName}</p>}
                 {selectedOrder?.customerInfo?.phone && <p>電話：{selectedOrder.customerInfo.phone}</p>}
                 {selectedOrder?.customerInfo?.contactEmail && (
@@ -149,7 +149,7 @@ export function OrderOperationsPanel({
               type="button"
               onClick={onRefundOrder}
               disabled={isOperating || !selectedOrder || selectedOrder.status !== ORDER_STATUS.PAID}
-              className="rounded-md border border-[#66c0f455] bg-[#1b2f44] px-3 py-2 text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#24384d] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {operatingType === 'refund' ? '退款中...' : '申請退款'}
             </button>
@@ -157,7 +157,7 @@ export function OrderOperationsPanel({
               type="button"
               onClick={onRetryOrder}
               disabled={isOperating || !selectedOrder || selectedOrder.status !== ORDER_STATUS.PAYMENT_FAILED}
-              className="rounded-md border border-[#66c0f455] bg-[#193142] px-3 py-2 text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#24445a] disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md border border-zinc-700 bg-[#193142] px-3 py-2 text-sm font-semibold text-zinc-100 transition hover:bg-[#24445a] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {operatingType === 'retry' ? '準備中...' : '重新付款'}
             </button>

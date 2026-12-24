@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test('storefront entry points keep the shopping flow simple', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '先挑商品，再比較與結帳' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '探索遊戲' })).toBeVisible();
 
-  await page.getByRole('link', { name: '查看商品' }).first().click();
+  await page.getByRole('link', { name: '搜尋遊戲' }).click();
   await expect(page.locator('#games')).toBeVisible();
-  await page.getByRole('link', { name: '查看商品' }).nth(1).click();
+  await page.getByRole('link', { name: '查看商品' }).first().click();
   await expect(page).toHaveURL(/\/game\/\d+$/);
   await expect(page.getByTestId('ai-product-summary')).toBeVisible();
 

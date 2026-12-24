@@ -1,3 +1,4 @@
+import { MemberNav } from '../components/MemberNav';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { FaFileInvoiceDollar } from 'react-icons/fa';
@@ -26,10 +27,11 @@ export default function TransactionsPage() {
 
   if (loading) {
     return (
-      <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="steam-panel w-full max-w-xl rounded-2xl p-10 text-center">
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[#66c0f4] border-t-transparent" />
-          <p className="mt-4 text-sm text-[#9eb4c8]">正在載入交易紀錄...</p>
+      <main className="member-page">
+        <MemberNav />
+        <div className="mx-auto w-full max-w-xl rounded-lg p-10 text-center">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-yellow-300 border-t-transparent" />
+          <p className="mt-4 text-sm text-zinc-400">正在載入交易紀錄...</p>
         </div>
       </main>
     );
@@ -37,11 +39,12 @@ export default function TransactionsPage() {
 
   if (transactions.length === 0) {
     return (
-      <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="steam-panel w-full max-w-xl rounded-2xl p-10 text-center">
+      <main className="member-page">
+        <MemberNav />
+        <div className="mx-auto w-full max-w-xl rounded-lg p-10 text-center">
           <FaFileInvoiceDollar size={68} className="mx-auto text-[#58738a]" />
-          <h1 className="mt-4 text-3xl font-black text-[#d8e6f3]">目前還沒有交易紀錄</h1>
-          <p className="mt-2 text-[#9eb4c8]">完成付款後，會在這裡看到每筆交易明細。</p>
+          <h1 className="mt-4 text-3xl font-black text-zinc-100">目前還沒有交易紀錄</h1>
+          <p className="mt-2 text-zinc-400">完成付款後，會在這裡看到每筆交易明細。</p>
           <Link href="/" className="steam-btn mt-5 inline-flex rounded-md px-5 py-2 text-sm">
             回到商店
           </Link>
@@ -51,35 +54,36 @@ export default function TransactionsPage() {
   }
 
   return (
-    <main className="steam-shell px-4 py-6 md:px-6">
+    <main className="member-page">
+        <MemberNav />
       <section className="mx-auto w-full max-w-5xl">
-        <h1 className="text-3xl font-black text-[#d8e6f3]">交易紀錄</h1>
-        <p className="mt-1 text-sm text-[#9eb4c8]">付款成功後的每筆交易都會列在這裡。</p>
+        <h1 className="text-3xl font-black text-zinc-100">交易紀錄</h1>
+        <p className="mt-1 text-sm text-zinc-400">付款成功後的每筆交易都會列在這裡。</p>
 
-        <div className="steam-panel mt-5 rounded-2xl p-4 md:p-5">
+        <div className="steam-panel mt-5 rounded-lg p-4 md:p-5">
           <ul className="space-y-3">
             {transactions.map((txn) => (
               <li
                 key={txn.transactionId}
-                className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4"
+                className="rounded-lg border border-zinc-700 bg-zinc-900 p-4"
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-sm font-bold text-[#d8e6f3]">交易編號：{txn.transactionId}</p>
-                    <p className="text-xs text-[#9eb4c8]">
+                    <p className="text-sm font-bold text-zinc-100">交易編號：{txn.transactionId}</p>
+                    <p className="text-xs text-zinc-400">
                       付款時間：{new Date(txn.paidAt).toLocaleString()}
                     </p>
-                    <p className="mt-1 text-xs text-[#9eb4c8]">
+                    <p className="mt-1 text-xs text-zinc-400">
                       訂單編號：
                       <Link
                         href={`/orders/${txn.orderId}`}
-                        className="ml-1 text-[#8fb8d5] transition hover:text-[#66c0f4]"
+                        className="ml-1 text-zinc-400 transition hover:text-yellow-300"
                       >
                         {txn.orderId}
                       </Link>
                     </p>
                   </div>
-                  <p className="text-lg font-black text-[#8bc53f]">${txn.total.toFixed(2)}</p>
+                  <p className="text-lg font-black text-yellow-300">${txn.total.toFixed(2)}</p>
                 </div>
               </li>
             ))}

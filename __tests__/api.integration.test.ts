@@ -54,6 +54,26 @@ describe('API integration', () => {
     expect(adminRes.status).toBe(403);
   });
 
+  test('cart bundles validate all items before modifying the cart', async () => {
+    const body = JSON.stringify({ username: 'plan_' + Date.now(), password: 'Password1!' });
+    await requestJson('/register', { method: 'POST', body });
+    const login = await requestJson('/login', { method: 'POST', body });
+    const headers = { Authorization: 'Bearer ' + login.body.token };
+    const items = [
+      { id: 2, variantId: 'standard', cost: 4999 },
+      { id: 4, variantId: 'standard', cost: 2999 },
+    ];
+    const add = (budget, entries = items) => requestJson('/cart/bundle', {
+      method: 'POST', headers, body: JSON.stringify({ budget, items: entries }),
+    });
+    expect((await add(7997)).status).toBe(400);
+    expect((await add(7998, [items[0], { ...items[1], cost: 1 }])).status).toBe(409);
+    expect((await requestJson('/cart', { headers })).body).toEqual([]);
+    expect((await add(7998)).status).toBe(201);
+    expect((await add(7998)).status).toBe(409);
+    expect((await requestJson('/cart', { headers })).body.map(i => i.quantity)).toEqual([1, 1]);
+  });
+
   test('forgot-password + confirm-reset-password can reset and login with new password', async () => {
     const username = `reset_user_${Date.now()}`;
     const oldPassword = 'Password1!';

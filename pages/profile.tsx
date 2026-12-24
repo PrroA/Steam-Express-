@@ -1,3 +1,5 @@
+import { PlayerPreferences } from '../components/PlayerPreferences';
+import { MemberNav } from '../components/MemberNav';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { fetchProfile, updateProfile } from '../services/profileService';
@@ -71,66 +73,67 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="steam-shell px-4 py-6 md:px-6">
+    <main className="member-page">
+        <MemberNav />
       <section className="mx-auto w-full max-w-3xl">
-        <div className="steam-panel rounded-2xl p-6 md:p-7">
-          <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">帳號資料</p>
-          <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">個人資料</h1>
-          <p className="mt-1 text-sm text-[#9eb4c8]">
-            更新帳號資訊、常用收件資料與預設付款方式，結帳時會自動帶入。
+        <PlayerPreferences />
+        <div className="member-profile">
+          <h1 className="mt-2 text-3xl font-black text-zinc-100">個人資料</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            管理帳號、常用收件資料與付款偏好。
           </p>
 
-          <div className="mt-6 space-y-4">
+          <div className="profile-grid">
             <div>
-              <label className="mb-2 block text-sm text-[#9eb4c8]">顯示名稱</label>
-              <input
+              <label htmlFor="username" className="mb-2 block text-sm text-zinc-400">顯示名稱</label>
+              <input id="username" autoComplete="username"
                 type="text"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-[#9eb4c8]">電子信箱</label>
-              <input
+              <label htmlFor="email" className="mb-2 block text-sm text-zinc-400">電子信箱</label>
+              <input id="email" autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
                 placeholder="name@example.com"
               />
             </div>
 
-            <div className="rounded-xl border border-[#66c0f433] bg-[#132434] p-4">
-              <p className="text-sm font-bold text-[#d8e6f3]">常用收件資料</p>
-              <div className="mt-3 space-y-3">
+            <div className="profile-address">
+              <p className="text-sm font-bold text-zinc-100">常用收件資料</p>
+              <div className="profile-grid">
                 <div>
-                  <label className="mb-1 block text-xs text-[#9eb4c8]">收件人姓名</label>
-                  <input
+                  <label htmlFor="name" className="mb-1 block text-xs text-zinc-400">收件人姓名</label>
+                  <input id="name" autoComplete="name"
                     type="text"
                     value={defaultFullName}
                     onChange={(event) => setDefaultFullName(event.target.value)}
-                    className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-2.5 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+                    className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
                     placeholder="王小明"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[#9eb4c8]">聯絡電話</label>
-                  <input
+                  <label htmlFor="tel" className="mb-1 block text-xs text-zinc-400">聯絡電話</label>
+                  <input id="tel" autoComplete="tel"
                     type="text"
                     value={defaultPhone}
                     onChange={(event) => setDefaultPhone(event.target.value)}
-                    className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-2.5 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+                    className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
                     placeholder="09xxxxxxxx"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs text-[#9eb4c8]">預設地址</label>
-                  <textarea
+                  <label htmlFor="street-address" className="mb-1 block text-xs text-zinc-400">預設地址</label>
+                  <textarea id="street-address" autoComplete="street-address"
                     value={defaultAddress}
                     onChange={(event) => setDefaultAddress(event.target.value)}
-                    className="min-h-20 w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-2.5 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+                    className="min-h-20 w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
                     placeholder="請輸入常用收件地址"
                   />
                 </div>
@@ -138,11 +141,11 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm text-[#9eb4c8]">預設付款方式</label>
-              <select
+              <label htmlFor="payment" className="mb-2 block text-sm text-zinc-400">預設付款方式</label>
+              <select id="payment"
                 value={defaultPaymentMethod}
                 onChange={(event) => setDefaultPaymentMethod(event.target.value as PaymentMethod)}
-                className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] focus:border-[#66c0f4aa] focus:outline-none"
+                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 focus:border-zinc-700 focus:outline-none"
               >
                 <option value="credit-card">信用卡</option>
                 <option value="line-pay">LINE Pay</option>

@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Request, Response } from 'express';
 import type { RouteDeps } from './types';
 import { persistState } from '../persistence';
+import { offer } from '../planner';
 import { createPaymentAuditEvent, getPaymentAuditEvents, recordPaymentAuditEvent } from '../paymentAudit';
 import {
   FULFILLMENT_STATUS,
@@ -19,6 +20,7 @@ import type {
   CreatePaymentIntentBody,
   ConfirmPaymentIntentBody,
   GameVariant,
+  CartItem,
   IdParam,
   Order,
   OrderIdParam,
@@ -390,6 +392,32 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
 
   app.get('/cart', authenticate, (req: TypedAuthRequest, res: Response) => {
     return res.json(carts[req.user.id] || []);
+  });
+
+  app.post('/cart/bundle', authenticate, (req: TypedAuthRequest<{ items?: unknown; budget?: number }>, res: Response) => {
+    const { items, budget } = req.body || {};
+    if (!Array.isArray(items) || !items.length || items.length > 3 ||
+        !Number.isSafeInteger(budget) || budget <= 0) {
+      return res.status(400).json({ message: '請確認組合與預算。' });
+    }
+    const cart: CartItem[] = [...(carts[req.user.id] || [])];
+    let total = 0;
+    for (const item of items) {
+      const game = games.find(g => g.id === item?.id);
+      const current = game && offer(game);
+      if (!current || current.cost !== item.cost || current.variant?.id !== item.variantId ||
+          cart.some(entry => entry.id === item.id)) {
+        return res.status(409).json({ message: '商品已在購物車或價格、庫存有變動，請重新整理。' });
+      }
+      const { variant, cost } = current;
+      total += cost;
+      if (total > budget) return res.status(400).json({ message: '組合超過預算。' });
+      cart.push({ ...game, price: variant?.price ?? game.price, quantity: 1,
+        variantId: variant?.id, variantName: variant?.name });
+    }
+    carts[req.user.id] = cart;
+    persistState(state);
+    return res.status(201).json({ cart });
   });
 
   app.post('/cart', authenticate, (req: TypedAuthRequest<AddCartBody>, res: Response) => {

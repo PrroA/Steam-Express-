@@ -46,36 +46,35 @@ export default function LoginPage() {
   }, [getRedirectPath, router]);
 
   return (
-    <main className="steam-shell flex min-h-screen items-center justify-center px-4 py-10">
-      <section className="steam-panel w-full max-w-md rounded-2xl p-7 md:p-8">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">會員登入</p>
-        <h1 className="mt-2 text-3xl font-black text-[#d8e6f3]">登入你的商城帳號</h1>
-        <p className="mt-1 text-sm text-[#9eb4c8]">
+    <main className="account-entry">
+      <section>
+        <h1 className="mt-2 text-3xl font-black text-zinc-100">登入你的商城帳號</h1>
+        <p className="mt-1 text-sm text-zinc-400">
           登入後可以加入購物車、追蹤願望清單，並查看訂單付款狀態。
         </p>
 
         <form onSubmit={handleLogin} className="mt-6 space-y-4">
-          <label className="block text-sm font-semibold text-[#c5dced]">
+          <label className="block text-sm font-semibold text-zinc-100">
             帳號
             <input
-              type="text"
+              type="text" autoComplete="username"
               data-testid="login-username"
               placeholder="請輸入帳號"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              className="mt-2 w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+              className="mt-2 w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
             />
           </label>
 
-          <label className="block text-sm font-semibold text-[#c5dced]">
+          <label className="block text-sm font-semibold text-zinc-100">
             密碼
             <input
-              type="password"
+              type="password" autoComplete="current-password"
               data-testid="login-password"
               placeholder="請輸入密碼"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-2 w-full rounded-md border border-[#66c0f444] bg-[#162737] px-4 py-3 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none"
+              className="mt-2 w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
             />
           </label>
 
@@ -85,15 +84,15 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-4 flex items-center justify-between text-sm">
-          <Link href="/register" className="text-[#8fb8d5] transition hover:text-[#66c0f4]">
+          <Link href="/register" className="text-zinc-400 transition hover:text-yellow-300">
             建立新帳號
           </Link>
-          <Link href="/ResetPassword" className="text-[#8fb8d5] transition hover:text-[#66c0f4]">
+          <Link href="/ResetPassword" className="text-zinc-400 transition hover:text-yellow-300">
             忘記密碼？
           </Link>
         </div>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-[#708ba1]">
+        <div className="my-5 flex items-center gap-3 text-xs text-zinc-400">
           <span className="h-px flex-1 bg-[#66c0f433]" />
           或使用試用帳號
           <span className="h-px flex-1 bg-[#66c0f433]" />
@@ -104,17 +103,14 @@ export default function LoginPage() {
           data-testid="demo-login"
           onClick={handleDemoLogin}
           disabled={demoLoading}
-          className="w-full rounded-md border border-[#66c0f455] bg-[#1b2f44] py-3 text-sm font-bold text-[#d8e6f3] transition hover:bg-[#24384d] disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-md border border-zinc-700 bg-zinc-900 py-3 text-sm font-bold text-zinc-100 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {demoLoading ? '正在開啟試用帳號...' : '使用試用帳號進入'}
         </button>
-        <p className="mt-2 text-xs leading-5 text-[#9eb4c8]">
+        <p className="mt-2 text-xs leading-5 text-zinc-400">
           試用帳號會帶入範例購物車與訂單資料，方便快速體驗完整流程。
         </p>
 
-        <p className="mt-4 rounded-md border border-[#66c0f433] bg-[#132434] px-3 py-2 text-xs leading-5 text-[#9eb4c8]">
-          管理者展示可使用 admin / admin。本機展示可以這樣操作，正式環境請改用安全密碼。
-        </p>
       </section>
     </main>
   );
