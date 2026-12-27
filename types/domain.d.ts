@@ -9,6 +9,7 @@ export interface Game {
 }
 
 export interface CartItem extends Game {
+  checkoutKey?: string;
   quantity: number;
   variantId?: string;
   variantName?: string;

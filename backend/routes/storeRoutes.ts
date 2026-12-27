@@ -1,3 +1,5 @@
+import type { GameRepository } from '../gameRepository';
+import type { NextFunction } from 'express';
 import fs from 'fs';
 import path from 'path';
 import express from 'express';
@@ -14,24 +16,33 @@ import type {
   TypedAuthenticatedRequest,
 } from '../../types/backend';
 
-type TypedRequest<
-  TBody = unknown,
-  TParams extends object = Record<string, string>,
-  TQuery = unknown
-> = Request & { body: TBody; params: TParams; query: TQuery };
+type TypedRequest<TBody = unknown, TParams extends object = Record<string, string>, TQuery = unknown> = Request & {
+  body: TBody;
+  params: TParams;
+  query: TQuery;
+};
 type TypedAuthRequest<
   TBody = unknown,
   TParams extends object = Record<string, string>,
-  TQuery = unknown
+  TQuery = unknown,
 > = TypedAuthenticatedRequest<TBody, TParams, TQuery>;
 
-export function registerStoreRoutes({ app, state, authenticate, isAdmin }: RouteDeps) {
-  const { games, reviews, wishlists } = state;
+function handle<T extends Request>(handler: (req: T, res: Response) => Promise<unknown>) {
+  return (req: T, res: Response, next: NextFunction) => {
+    handler(req, res).catch(next);
+  };
+}
+
+export function registerStoreRoutes({ app, state, authenticate, isAdmin }: RouteDeps, catalog: GameRepository) {
+  const { reviews, wishlists } = state;
   const normalizePrice = (rawPrice: string) => {
     const trimmed = String(rawPrice || '').trim();
     return trimmed.startsWith('$') ? trimmed : `$${trimmed}`;
   };
-  const ensureDefaultVariant = (game: { variants?: Array<{ id: string; name: string; price: string; stock: number }>; price: string }) => {
+  const ensureDefaultVariant = (game: {
+    variants?: Array<{ id: string; name: string; price: string; stock: number }>;
+    price: string;
+  }) => {
     if (Array.isArray(game.variants) && game.variants.length > 0) {
       return game.variants;
     }
@@ -72,81 +83,94 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     return false;
   };
 
-  app.get('/games', (req: TypedRequest<unknown, Record<string, string>, GamesQuery>, res: Response) => {
-    const { query } = req.query;
-    const visibleGames = games.filter((game) => game.isActive !== false);
-    if (query) {
-      const filteredGames = visibleGames.filter((game) =>
-        game.name.toLowerCase().includes(query.toLowerCase())
-      );
-      return res.json(filteredGames);
-    }
-    return res.json(visibleGames);
-  });
+  app.get(
+    '/games',
+    handle(async (req: TypedRequest<unknown, Record<string, string>, GamesQuery>, res: Response) => {
+      const { query } = req.query;
+      return res.json(await catalog.list(false, typeof query === 'string' ? query : ''));
+    })
+  );
 
-  app.get('/games/:id', (req: TypedRequest<unknown, IdParam>, res: Response) => {
-    const gameId = parseInt(req.params.id, 10);
-    const game = games.find((g) => g.id === gameId);
-    if (!game || game.isActive === false) {
-      return res.status(404).json({ message: '遊戲未找到' });
-    }
-    return res.json(game);
-  });
+  app.get(
+    '/games/:id',
+    handle(async (req: TypedRequest<unknown, IdParam>, res: Response) => {
+      const gameId = parseInt(req.params.id, 10);
+      const game = await catalog.find(gameId);
+      if (!game || game.isActive === false) {
+        return res.status(404).json({ message: '遊戲未找到' });
+      }
+      return res.json(game);
+    })
+  );
 
-  app.post('/games', authenticate, isAdmin, (req: TypedAuthRequest<AddGameBody>, res: Response) => {
-    const { name, price, description, image } = req.body;
+  app.post(
+    '/games',
+    authenticate,
+    isAdmin,
+    handle(async (req: TypedAuthRequest<AddGameBody>, res: Response) => {
+      const { name, price, description, image } = req.body;
 
-    if (!name || !price || !description) {
-      return res.status(400).json({ message: '請提供完整的遊戲信息' });
-    }
-    const normalizedPrice = normalizePrice(price);
-    const variantId = 'standard';
-    const newGame = {
-      id: games.length + 1,
-      name,
-      price: normalizedPrice,
-      description,
-      image,
-      isActive: true,
-      variants: [
-        {
-          id: variantId,
-          name: 'Standard',
-          price: normalizedPrice,
-          stock: 50,
-        },
-      ],
-    };
-    games.push(newGame);
-    persistState(state);
-    return res.status(201).json({ message: '遊戲已添加', game: newGame });
-  });
+      if (!name || !price || !description) {
+        return res.status(400).json({ message: '請提供完整的遊戲信息' });
+      }
+      const normalizedPrice = normalizePrice(price);
+      const variantId = 'standard';
+      const newGame = await catalog.create({
+        name,
+        price: normalizedPrice,
+        description,
+        image,
+        isActive: true,
+        variants: [
+          {
+            id: variantId,
+            name: 'Standard',
+            price: normalizedPrice,
+            stock: 50,
+          },
+        ],
+      });
+      return res.status(201).json({ message: '遊戲已添加', game: newGame });
+    })
+  );
 
-  app.delete('/games/:id', authenticate, isAdmin, (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
-    const gameId = parseInt(req.params.id, 10);
-    const index = games.findIndex((g) => g.id === gameId);
-    if (index === -1) {
-      return res.status(404).json({ message: '遊戲未找到' });
-    }
-    games.splice(index, 1);
-    persistState(state);
-    return res.status(200).json({ message: '遊戲已刪除' });
-  });
+  app.delete(
+    '/games/:id',
+    authenticate,
+    isAdmin,
+    handle(async (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
+      const gameId = parseInt(req.params.id, 10);
+      if (!(await catalog.remove(gameId))) {
+        return res.status(404).json({ message: '遊戲未找到' });
+      }
+      return res.status(200).json({ message: '遊戲已刪除' });
+    })
+  );
 
-  app.get('/admin/games', authenticate, isAdmin, (req: TypedAuthRequest, res: Response) => {
-    return res.status(200).json(games);
-  });
+  app.get(
+    '/admin/games',
+    authenticate,
+    isAdmin,
+    handle(async (req: TypedAuthRequest, res: Response) => {
+      return res.status(200).json(await catalog.list(true));
+    })
+  );
 
-  app.patch('/admin/games/:id/status', authenticate, isAdmin, (req: TypedAuthRequest<{ isActive: boolean }, IdParam>, res: Response) => {
-    const gameId = parseInt(req.params.id, 10);
-    const game = games.find((g) => g.id === gameId);
-    if (!game) {
-      return res.status(404).json({ message: '遊戲未找到' });
-    }
-    game.isActive = Boolean(req.body.isActive);
-    persistState(state);
-    return res.status(200).json({ message: game.isActive ? '商品已上架' : '商品已下架', game });
-  });
+  app.patch(
+    '/admin/games/:id/status',
+    authenticate,
+    isAdmin,
+    handle(async (req: TypedAuthRequest<{ isActive: boolean }, IdParam>, res: Response) => {
+      const gameId = parseInt(req.params.id, 10);
+      const game = await catalog.update(gameId, (game) => {
+        game.isActive = Boolean(req.body.isActive);
+      });
+      if (!game) {
+        return res.status(404).json({ message: '遊戲未找到' });
+      }
+      return res.status(200).json({ message: game.isActive ? '商品已上架' : '商品已下架', game });
+    })
+  );
 
   app.post(
     '/admin/upload-image',
@@ -179,7 +203,9 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
       const filePath = path.join(uploadDir, fileName);
       fs.writeFileSync(filePath, req.body);
 
-      const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+      const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+        .split(',')[0]
+        .trim();
       const protocol = forwardedProto || (req as unknown as Request).protocol || 'http';
       const hostHeader = req.headers.host || 'localhost:4000';
       const host = String(hostHeader);
@@ -192,86 +218,84 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     '/admin/games/:id',
     authenticate,
     isAdmin,
-    (
-      req: TypedAuthRequest<{ name?: string; description?: string; image?: string; price?: string }, IdParam>,
-      res: Response
-    ) => {
-      const gameId = parseInt(req.params.id, 10);
-      const game = games.find((g) => g.id === gameId);
-      if (!game) {
-        return res.status(404).json({ message: '遊戲未找到' });
-      }
-
-      if (typeof req.body.name === 'string' && req.body.name.trim()) {
-        game.name = req.body.name.trim();
-      }
-      if (typeof req.body.description === 'string' && req.body.description.trim()) {
-        game.description = req.body.description.trim();
-      }
-      if (typeof req.body.image === 'string' && req.body.image.trim()) {
-        game.image = req.body.image.trim();
-      }
-      if (typeof req.body.price === 'string' && req.body.price.trim()) {
-        game.price = normalizePrice(req.body.price.trim());
-        const standardVariant = game.variants?.find((variant) => variant.id === 'standard');
-        if (standardVariant) {
-          standardVariant.price = game.price;
+    handle(
+      async (
+        req: TypedAuthRequest<{ name?: string; description?: string; image?: string; price?: string }, IdParam>,
+        res: Response
+      ) => {
+        const gameId = parseInt(req.params.id, 10);
+        const game = await catalog.update(gameId, (game) => {
+          if (typeof req.body.name === 'string' && req.body.name.trim()) {
+            game.name = req.body.name.trim();
+          }
+          if (typeof req.body.description === 'string' && req.body.description.trim()) {
+            game.description = req.body.description.trim();
+          }
+          if (typeof req.body.image === 'string' && req.body.image.trim()) {
+            game.image = req.body.image.trim();
+          }
+          if (typeof req.body.price === 'string' && req.body.price.trim()) {
+            game.price = normalizePrice(req.body.price.trim());
+            const standardVariant = game.variants?.find((variant) => variant.id === 'standard');
+            if (standardVariant) {
+              standardVariant.price = game.price;
+            }
+          }
+        });
+        if (!game) {
+          return res.status(404).json({ message: '遊戲未找到' });
         }
+        return res.status(200).json({ message: '商品資料已更新', game });
       }
-
-      persistState(state);
-      return res.status(200).json({ message: '商品資料已更新', game });
-    }
+    )
   );
 
   app.post(
     '/admin/games/:id/ensure-variant',
     authenticate,
     isAdmin,
-    (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
+    handle(async (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
       const gameId = parseInt(req.params.id, 10);
-      const game = games.find((g) => g.id === gameId);
+      const game = await catalog.update(gameId, (game) => {
+        ensureDefaultVariant(game);
+      });
       if (!game) {
         return res.status(404).json({ message: '遊戲未找到' });
       }
-
-      ensureDefaultVariant(game);
-      persistState(state);
       return res.status(200).json({ message: '已建立預設版本', game });
-    }
+    })
   );
 
   app.patch(
     '/admin/games/:id/variants/:variantId',
     authenticate,
     isAdmin,
-    (
-      req: TypedAuthRequest<{ name?: string; stock?: number; price?: string }, { id: string; variantId: string }>,
-      res: Response
-    ) => {
-      const gameId = parseInt(req.params.id, 10);
-      const game = games.find((g) => g.id === gameId);
-      if (!game || !game.variants) {
-        return res.status(404).json({ message: '商品或版本不存在' });
-      }
-      const variant = game.variants.find((v) => v.id === req.params.variantId);
-      if (!variant) {
-        return res.status(404).json({ message: '版本不存在' });
-      }
+    handle(
+      async (
+        req: TypedAuthRequest<{ name?: string; stock?: number; price?: string }, { id: string; variantId: string }>,
+        res: Response
+      ) => {
+        const gameId = parseInt(req.params.id, 10);
+        const game = await catalog.update(gameId, (game) => {
+          const variant = game.variants?.find((v) => v.id === req.params.variantId);
+          if (!variant) return false;
 
-      if (typeof req.body.name === 'string' && req.body.name.trim()) {
-        variant.name = req.body.name.trim();
+          if (typeof req.body.name === 'string' && req.body.name.trim()) {
+            variant.name = req.body.name.trim();
+          }
+          if (typeof req.body.price === 'string' && req.body.price.trim()) {
+            variant.price = req.body.price.trim().startsWith('$') ? req.body.price.trim() : `$${req.body.price.trim()}`;
+          }
+          if (typeof req.body.stock === 'number' && req.body.stock >= 0) {
+            variant.stock = Math.floor(req.body.stock);
+          }
+        });
+        if (!game) {
+          return res.status(404).json({ message: '商品或版本不存在' });
+        }
+        return res.status(200).json({ message: '版本資料已更新', game });
       }
-      if (typeof req.body.price === 'string' && req.body.price.trim()) {
-        variant.price = req.body.price.trim().startsWith('$') ? req.body.price.trim() : `$${req.body.price.trim()}`;
-      }
-      if (typeof req.body.stock === 'number' && req.body.stock >= 0) {
-        variant.stock = Math.floor(req.body.stock);
-      }
-
-      persistState(state);
-      return res.status(200).json({ message: '版本資料已更新', game });
-    }
+    )
   );
 
   app.post('/wishlist', authenticate, (req: TypedAuthRequest<AddWishlistBody>, res: Response) => {
@@ -288,13 +312,18 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     return res.status(200).json({ message: '已添加到收藏清單', wishlist: wishlists[userId] });
   });
 
-  app.get('/wishlist', authenticate, (req: TypedAuthRequest, res: Response) => {
-    const userId = req.user.id;
-    const gamesInWishlist = (wishlists[userId] || [])
-      .map((gameId) => games.find((game) => game.id === gameId))
-      .filter(Boolean);
-    return res.status(200).json(gamesInWishlist);
-  });
+  app.get(
+    '/wishlist',
+    authenticate,
+    handle(async (req: TypedAuthRequest, res: Response) => {
+      const userId = req.user.id;
+      const games = await catalog.list(true);
+      const gamesInWishlist = (wishlists[userId] || [])
+        .map((gameId) => games.find((game) => game.id === gameId))
+        .filter(Boolean);
+      return res.status(200).json(gamesInWishlist);
+    })
+  );
 
   app.delete('/wishlist/:id', authenticate, (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
     const userId = req.user.id;

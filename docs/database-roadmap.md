@@ -1,5 +1,48 @@
 # Database Roadmap
 
+## 第六階段：切換商城 API（本機驗證）
+
+預設 STORE_DB=sqlite。先用同一份 SQLite 快照匯入會員、商品和版本（見下方匯入步驟），舊訂單和購物車不會移轉。已匯入的開發庫只需更新 schema。PowerShell 範例：
+
+```powershell
+# DATABASE_URL 必須指向專用的本機開發庫
+npm run db:generate
+npm run db:deploy
+$env:STORE_DB = 'postgres'
+$env:PG_DEMO_PAY = 'true'
+npm run dev
+```
+
+登入已匯入的會員，從商品頁加購、結帳，在訂單中心取消並檢查庫存。購物車回傳 checkoutKey，結帳時必須帶回；修改購物車會換新值。扣庫存、建立訂單及清空購物車在同一筆交易完成。重送舊訂單的識別碼只會取得原訂單。
+
+商品、購物車、訂單查詢、取消及管理員訂單列表走 PostgreSQL。只有非 production 且 PG_DEMO_PAY=true 才開放模擬付款與退款。Stripe、物流、交易紀錄、後台統計及再次購買尚未接入。會員登入、AI、評論與收藏仍使用原本的狀態，AI 可能讀到舊庫存或舊訂單。會員 ID、帳號和密碼雜湊必須吻合，註冊或改密碼後尚不會同步；重開 Demo 不會清除 PostgreSQL 資料。請勿用於正式流量。
+
+切回時停止服務、設定 `$env:STORE_DB = 'sqlite'` 並重啟。兩邊不會同步交易，也不會在連線失敗時自動換庫。
+
+## 第四階段：PostgreSQL 結帳交易
+
+`backend/prismaCheckout.ts` 的 checkoutPostgres 接受 Prisma Client、已驗證的會員 ID、商品及版本 ID 與數量。相同版本先合併，再依固定順序鎖定商品並按剩餘庫存條件扣減。金額由資料庫版本價格計算，滿 6000 分免運，否則加 500 分。訂單保存當時的商品名、版本名和單價。任一步失敗便整筆回滾。
+
+驗證請使用獨立空白測試庫，勿指向正式或開發資料庫。PowerShell 在新的終端執行，將 TEST_DATABASE_URL 指向已建立的測試庫：
+
+```powershell
+$env:TEST_DATABASE_URL = 'postgresql://gogo:REPLACE_ME@127.0.0.1:5433/gogo_test'
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+npm run db:deploy
+Remove-Item Env:DATABASE_URL
+npm run test:pg-checkout
+```
+
+測試會新增及清除測試資料，序號仍會遞增。HTTP 測試使用模擬登入身分，不驗證 JWT。
+
+## 第二階段：商品 Repository
+
+商品列表、搜尋、詳情、後台維護及願望清單的商品查詢，透過 `GameRepository` 存取。預設由 `backend/registerRoutes.ts` 注入共用記憶體狀態搭配 SQLite 的實作。管理員儲存失敗時還原商品，結帳與退款仍能讀到同一份庫存。
+
+完成下方第一階段匯入後，在暫停商城寫入的情況執行 `npm run db:check-catalog`，用 Prisma 唯讀核對商品、價格、上下架、版本順序及庫存。比對失敗會回傳非零結束碼，不會自動修復或覆寫資料。
+
+只設定 DATABASE_URL 不會切換線上流量，需另外選擇 STORE_DB。
+
 這份文件整理目前 demo persistence 如何正式化。目標是讓專案未來能從 SQLite JSON state 過渡到 PostgreSQL / Prisma，同時保留現有前端流程與 API shape。
 
 ## 現況
@@ -340,3 +383,33 @@ RAG 文件主表。
 建議採取小步替換：先 schema，再逐步替換 persistence。
 
 正式部署前的整體工程檢查請看 [production-readiness.md](./production-readiness.md)。
+## 第一階段實作與本機驗證
+
+已建立 users、games、game_variants。商城仍以 SQLite 為主，匯入是單次快照，沒有雙寫或同步。訂單、購物車、付款及 AI 紀錄尚未搬遷。每款遊戲的版本 ID 可重複使用，版本順序由 position 保存，價格一律存美元分。
+
+本機需先啟動 Docker Desktop。在專案根目錄的 `.env` 加入以下兩行，將兩處 REPLACE_ME 換成同一組自行產生的英數密碼。Prisma CLI 與匯入工具讀取 `.env`，商城原有的 `.env.local` 不必更動。不要提交密碼。
+
+```dotenv
+POSTGRES_PASSWORD=REPLACE_ME
+DATABASE_URL=postgresql://gogo:REPLACE_ME@127.0.0.1:5433/gogo
+```
+
+```sh
+npm ci
+docker compose up -d --wait postgres
+npm run db:generate
+npm run db:deploy
+npm run db:import
+```
+
+最後一行只讀取 `data/gogo.sqlite`（可用 SQLITE_DB_PATH 指定快照），檢查格式並顯示筆數。若沒有資料，先在商城建立帳號並停止服務。確認 DATABASE_URL 指向本機專用空庫、來源已備份，再執行 `npm run db:import -- --apply`。使用者資料包含密碼雜湊與聯絡資訊，勿匯入公開或共用資料庫。
+
+三張表同一交易寫入，已有資料時拒絕執行。匯入後再執行相同指令應被拒絕。可用 `docker compose exec postgres psql -U gogo -d gogo -c "SELECT count(*) FROM game_variants;"` 比對版本總數。結束時用 `docker compose stop postgres` 保留資料。
+
+## 第五階段：結帳重送與庫存回補
+
+每次新結帳產生一個 checkoutKey，連點或逾時重試沿用同一個值。交易先鎖定會員列，再依會員與識別碼查單；商品版本及合計數量相同就回傳原訂單，內容不同則拒絕。舊訂單允許空值，新結帳必填。
+
+待付款或付款失敗可重試付款或取消，只有已付款可退款。取消與退款會鎖定訂單，在同一交易內回補庫存並更新狀態。重送相同狀態不重複回補。這是訂單紀錄，不會呼叫 Stripe 扣款或退款。
+
+將 TEST_DATABASE_URL 指向已套用 migration 的獨立測試庫，執行 `npm run build:backend` 和 `node scripts/test-pg-checkout.js` 驗證雙連線競爭。

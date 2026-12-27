@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "db:generate": "prisma generate",
+    "test:pg-checkout": "npm run db:generate && npm run build:backend && node scripts/test-pg-checkout.js",
+    "db:check-catalog": "npm run build:backend && node scripts/check-catalog.js",
+    "db:deploy": "prisma migrate deploy",
+    "db:import": "node scripts/import-sqlite.js",
     "predev": "npm run build:backend && npm run build:server",
     "dev": "node scripts/dev.js",
     "prebuild": "if [ \"$VERCEL\" != \"1\" ]; then npm run build:backend && npm run build:server; fi",
@@ -29,6 +34,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@prisma/client": "6.19.2",
     "@reduxjs/toolkit": "^2.5.0",
     "@stripe/react-stripe-js": "^3.1.1",
     "@stripe/stripe-js": "^5.6.0",
@@ -74,6 +80,7 @@
     "jest-environment-jsdom": "^29.7.0",
     "postcss": "^8.5.3",
     "prettier": "^3.5.3",
+    "prisma": "6.19.2",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.9.2",
     "vercel": "^41.0.2"

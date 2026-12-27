@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  user
+}
+
+model User {
+  cart                 Json      @default("[]")
+  cartKey              String?   @map("cart_key")
+  orders               Order[]
+  id                   Int       @id @default(autoincrement())
+  username             String    @unique
+  passwordHash         String    @map("password_hash")
+  role                 Role      @default(user)
+  email                String?
+  registeredAt         DateTime? @map("registered_at") @db.Timestamptz(3)
+  defaultFullName      String?   @map("default_full_name")
+  defaultPhone         String?   @map("default_phone")
+  defaultAddress       String?   @map("default_address")
+  defaultPaymentMethod String?   @map("default_payment_method")
+
+  @@map("users")
+}
+
+model Game {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  image       String        @map("image_url")
+  priceCents  Int           @map("price_cents")
+  isActive    Boolean       @default(true) @map("is_active")
+  variants    GameVariant[]
+
+  @@map("games")
+}
+
+model GameVariant {
+  orderItems OrderItem[]
+  gameId     Int    @map("game_id")
+  id         String
+  name       String
+  priceCents Int    @map("price_cents")
+  stock      Int
+  position   Int
+  game       Game   @relation(fields: [gameId], references: [id], onDelete: Restrict)
+
+  @@id([gameId, id])
+  @@unique([gameId, position])
+  @@map("game_variants")
+}
+
+enum OrderStatus {
+  pending
+  payment_failed
+  paid
+  cancelled
+  refunded
+}
+
+model Order {
+  customerInfo  Json?       @map("customer_info")
+  history       Json        @default("[]")
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        Int         @map("user_id")
+  user          User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status        OrderStatus @default(pending)
+  checkoutKey   String?     @map("checkout_key") @db.VarChar(128)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  subtotalCents Int         @map("subtotal_cents")
+  shippingCents Int         @map("shipping_cents")
+  totalCents    Int         @map("total_cents")
+  items         OrderItem[]
+
+  @@unique([userId, checkoutKey])
+  @@index([userId, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  orderId        String      @map("order_id") @db.Uuid
+  order          Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  gameId         Int         @map("game_id")
+  variantId      String      @map("variant_id")
+  variant        GameVariant @relation(fields: [gameId, variantId], references: [gameId, id], onDelete: Restrict)
+  gameName       String      @map("game_name")
+  variantName    String      @map("variant_name")
+  unitPriceCents Int         @map("unit_price_cents")
+  quantity       Int
+
+  @@id([orderId, gameId, variantId])
+  @@index([gameId, variantId])
+  @@map("order_items")
+}

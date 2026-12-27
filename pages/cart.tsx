@@ -146,7 +146,8 @@ export default function CartPage() {
       current.filter((item) => !(item.id === itemToRemove.id && item.variantId === itemToRemove.variantId))
     );
     try {
-      await removeFromCart(Number(itemToRemove.id), token, itemToRemove.variantId);
+      const result = await removeFromCart(Number(itemToRemove.id), token, itemToRemove.variantId);
+      if (result?.cart) setCart(result.cart);
       toast.success('已從購物車移除。');
     } catch {
       setCart(previousCart);
@@ -196,6 +197,7 @@ export default function CartPage() {
       setIsSubmitting(true);
       const result = await checkout(
         {
+          checkoutKey: cart[0]?.checkoutKey,
           fullName: fullName.trim(),
           phone: phone.trim(),
           contactEmail: contactEmail.trim(),

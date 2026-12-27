@@ -53,6 +53,7 @@ export async function removeFromCart(
 
 export async function checkout(
   payload?: {
+    checkoutKey?: string;
     fullName?: string;
     phone?: string;
     contactEmail?: string;

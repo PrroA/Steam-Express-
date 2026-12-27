@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Request, Response } from 'express';
 import type { RouteDeps } from './types';
+import { commitCheckout, commitRestock, InventoryConflict } from '../inventory';
 import { persistState } from '../persistence';
 import { offer } from '../planner';
 import { createPaymentAuditEvent, getPaymentAuditEvents, recordPaymentAuditEvent } from '../paymentAudit';
@@ -96,20 +97,6 @@ function findVariant(game: { variants?: GameVariant[] }, variantId?: string) {
   if (!game.variants || game.variants.length === 0) return null;
   if (!variantId) return game.variants[0] || null;
   return game.variants.find((variant) => variant.id === variantId) || null;
-}
-
-function restockOrderItems(order: Order, games: RouteDeps['state']['games']) {
-  if (order.stockRestored) return;
-
-  order.items.forEach((item) => {
-    const game = games.find((g) => g.id === item.id);
-    if (!game?.variants || game.variants.length === 0) return;
-    const variant = game.variants.find((v) => v.id === item.variantId);
-    if (!variant) return;
-    variant.stock += item.quantity;
-  });
-
-  order.stockRestored = true;
 }
 
 function findOrderAcrossUsers(orders: RouteDeps['state']['orders'], orderId: string) {
@@ -386,6 +373,16 @@ export function applyDemoQuickPayEvent({
 
 export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeClient }: RouteDeps) {
   const { carts, orders, games } = state;
+  function restore(order: Order, status: Order['status'], note: string, res: Response) {
+    try {
+      commitRestock(games, order, draft => pushOrderStatus(draft, status, note), () => persistState(state));
+      return true;
+    } catch (error) {
+      if (!(error instanceof InventoryConflict)) throw error;
+      res.status(409).json({ message: error.message });
+      return false;
+    }
+  }
   const hasStripeSecret = Boolean(
     process.env.STRIPE_SECRET_KEY && process.env.STRIPE_SECRET_KEY !== 'sk_test_dummy'
   );
@@ -595,8 +592,12 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
         return res.status(400).json({ message: '無效的訂單狀態' });
       }
 
-      if ((status === ORDER_STATUS.CANCELLED || status === ORDER_STATUS.REFUNDED) && !order.stockRestored) {
-        restockOrderItems(order, games);
+      if (order.stockRestored && status !== order.status) {
+        return res.status(409).json({ message: '這筆訂單已退回庫存，無法再變更狀態。' });
+      }
+      if (status === ORDER_STATUS.CANCELLED || status === ORDER_STATUS.REFUNDED) {
+        if (!restore(order, status, note || '管理員手動更新', res)) return;
+        return res.status(200).json({ message: '訂單狀態已更新', order, userId: found.userId });
       }
 
       if (status === ORDER_STATUS.PAID && !order.paymentDetails) {
@@ -697,9 +698,7 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
       return res.status(400).json({ message: '目前狀態不可取消訂單' });
     }
 
-    restockOrderItems(order, games);
-    pushOrderStatus(order, ORDER_STATUS.CANCELLED, '使用者取消訂單');
-    persistState(state);
+    if (!restore(order, ORDER_STATUS.CANCELLED, '使用者取消訂單', res)) return;
     return res.status(200).json({ message: '訂單已取消', order });
   });
 
@@ -792,9 +791,7 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
       return res.status(400).json({ message: '僅已付款訂單可退款' });
     }
 
-    restockOrderItems(order, games);
-    pushOrderStatus(order, ORDER_STATUS.REFUNDED, '使用者申請退款');
-    persistState(state);
+    if (!restore(order, ORDER_STATUS.REFUNDED, '使用者申請退款', res)) return;
     return res.status(200).json({ message: '退款完成', order });
   });
 
@@ -808,25 +805,6 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
       const userCart = carts[userId];
       if (!userCart || userCart.length === 0) {
         return res.status(400).json({ message: '購物車為空，無法結帳' });
-      }
-      if (!orders[userId]) {
-        orders[userId] = [];
-      }
-
-      for (const item of userCart) {
-        const game = games.find((g) => g.id === item.id);
-        const variant = game?.variants?.find((v) => v.id === item.variantId);
-        if (variant && variant.stock < item.quantity) {
-          return res.status(400).json({ message: `${game?.name || '商品'} 庫存不足` });
-        }
-      }
-
-      for (const item of userCart) {
-        const game = games.find((g) => g.id === item.id);
-        const variant = game?.variants?.find((v) => v.id === item.variantId);
-        if (variant) {
-          variant.stock -= item.quantity;
-        }
       }
 
       const customerInfo = {
@@ -857,11 +835,10 @@ export function registerOrderRoutes({ app, state, authenticate, isAdmin, stripeC
         fulfillmentStatus: FULFILLMENT_STATUS.PENDING_SHIPMENT,
       };
 
-      orders[userId].push(newOrder);
-      carts[userId] = [];
-      persistState(state);
+      commitCheckout(state, userId, newOrder, () => persistState(state));
       return res.status(200).json({ message: '結帳成功！', order: newOrder });
     } catch (error) {
+      if (error instanceof InventoryConflict) return res.status(400).json({ message: error.message });
       console.error('結帳錯誤:', error);
       return res.status(500).json({ message: '目前無法完成操作，請稍後再試。' });
     }

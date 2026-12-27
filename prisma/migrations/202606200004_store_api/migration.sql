@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "cart" JSONB NOT NULL DEFAULT '[]', ADD COLUMN "cart_key" TEXT;
+ALTER TABLE "orders" ADD COLUMN "customer_info" JSONB, ADD COLUMN "history" JSONB NOT NULL DEFAULT '[]';
