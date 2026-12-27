@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { FaHeadset, FaPaperPlane } from 'react-icons/fa';
 import { buildClientPreferenceProfile } from '../utils/aiPreferenceProfile';
+import type { ShoppingContext } from '../types/backend';
 
 function getApiBaseUrl() {
   if (process.env.NEXT_PUBLIC_API_BASE_URL) {
@@ -186,6 +187,7 @@ export default function ChatPage() {
   const [debugAvailable, setDebugAvailable] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const conversation = useRef<{ owner?: string; context?: ShoppingContext }>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const quickPrompts = useMemo(
@@ -216,26 +218,30 @@ export default function ChatPage() {
     setIsReplying(true);
     setMessages((previous) => [...previous, { id: createMessageId(), role: 'user', text: content }]);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+    const auth = getAuthHeader();
+    const shoppingContext = conversation.current.owner === auth.Authorization ? conversation.current.context : undefined;
+    conversation.current = {};
     try {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 15000);
       const debugQuery = debugAvailable && debugEnabled ? '?debug=1' : '';
       const response = await fetch(`${getApiBaseUrl()}/chat/rag${debugQuery}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeader(),
+          ...auth,
         },
-        body: JSON.stringify({ message: content, clientProfile: buildClientPreferenceProfile() }),
+        body: JSON.stringify({ message: content, clientProfile: buildClientPreferenceProfile(), shoppingContext }),
         signal: controller.signal,
       });
-      window.clearTimeout(timeoutId);
 
       if (!response.ok) {
         throw new Error('request failed');
       }
 
       const data = await response.json();
+      if (auth.Authorization !== getAuthHeader().Authorization) return;
+      conversation.current = { owner: auth.Authorization, context: data.shoppingContext };
       const sources = Array.isArray(data?.sources) ? data.sources.slice(0, 2) : [];
       const comparison = Array.isArray(data?.comparison) ? data.comparison.slice(0, 3) : undefined;
       const cartReview = data?.cartReview && Array.isArray(data.cartReview.items) ? data.cartReview : undefined;
@@ -278,6 +284,7 @@ export default function ChatPage() {
         },
       ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsReplying(false);
     }
   };

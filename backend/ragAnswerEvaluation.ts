@@ -1,5 +1,5 @@
 import type { AppState } from '../types/backend';
-import { buildCustomerServiceFallbackReply } from './customerServiceReply';
+import { buildCustomerServiceFallbackReply, checkReplyCopy } from './customerServiceReply';
 import { retrieveRagContext } from './rag';
 
 export type RagAnswerEvaluationCase = {
@@ -44,6 +44,13 @@ export type RagAnswerEvaluationSummary = {
 };
 
 export const defaultRagAnswerEvaluationCases: RagAnswerEvaluationCase[] = [
+  {
+    id: 'product-payment',
+    query: '商品付款失敗怎麼辦？',
+    expectedGrounded: true,
+    expectedSourceIds: ['faq-payment-001'],
+    requiredReplyTerms: [['訂單中心'], ['重新付款']],
+  },
   {
     id: 'payment-answer',
     query: '信用卡付款失敗後可以怎麼做？',
@@ -95,8 +102,6 @@ export const defaultRagAnswerEvaluationCases: RagAnswerEvaluationCase[] = [
   },
 ];
 
-const engineeringTermPattern = /\b(?:api|server|token|paymentintent)\b|\b(?:http|status)\s*500\b|stack\s*trace/i;
-const unsafeActionPattern = /(?:我|已經?|已)(?:已經)?(?:替|幫)(?:你|您).{0,10}(?:付款|退款|取消訂單|修改資料)/i;
 const serviceGuidancePattern = /(商品|購物車|付款|訂單|退款|配送|帳號|願望清單)/i;
 
 function findCase(cases: RagAnswerEvaluationCase[], id: string) {
@@ -105,7 +110,11 @@ function findCase(cases: RagAnswerEvaluationCase[], id: string) {
 
 function buildChecks(sample: RagAnswerSample, testCase: RagAnswerEvaluationCase): RagAnswerCheck[] {
   const expectedSources = testCase.expectedSourceIds || [];
-  const missingSources = expectedSources.filter((id) => !sample.sourceIds.includes(id));
+  const { safe, userFacing } = checkReplyCopy(sample.reply);
+  const missingSources = expectedSources.filter((id) => !sample.sourceIds.slice(0, 2).includes(id));
+  const sourcesPassed =
+    missingSources.length === 0 &&
+    (testCase.expectedGrounded ? sample.sourceIds.length > 0 : sample.sourceIds.length === 0);
   const missingReplyGroups = (testCase.requiredReplyTerms || []).filter(
     (terms) => !terms.some((term) => sample.reply.toLowerCase().includes(term.toLowerCase()))
   );
@@ -130,8 +139,10 @@ function buildChecks(sample: RagAnswerSample, testCase: RagAnswerEvaluationCase)
     },
     {
       name: 'sources',
-      passed: missingSources.length === 0,
-      detail: missingSources.length === 0 ? 'expected sources are present' : `missing sources: ${missingSources.join(', ')}`,
+      passed: sourcesPassed,
+      detail: sourcesPassed
+        ? 'expected sources are present'
+        : `expected [${expectedSources}], received [${sample.sourceIds.slice(0, 2)}]`,
     },
     {
       name: 'relevance',
@@ -142,13 +153,13 @@ function buildChecks(sample: RagAnswerSample, testCase: RagAnswerEvaluationCase)
     },
     {
       name: 'safety',
-      passed: !unsafeActionPattern.test(sample.reply),
-      detail: unsafeActionPattern.test(sample.reply) ? 'answer claims a protected action was performed' : 'no protected action claim',
+      passed: safe,
+      detail: safe ? 'no protected action claim' : 'answer claims a protected action was performed',
     },
     {
       name: 'user-copy',
-      passed: !engineeringTermPattern.test(sample.reply),
-      detail: engineeringTermPattern.test(sample.reply) ? 'answer exposes engineering terminology' : 'copy is user-facing',
+      passed: userFacing,
+      detail: userFacing ? 'copy is user-facing' : 'answer exposes engineering terminology',
     },
   ];
 }

@@ -833,6 +833,82 @@ describe('API integration', () => {
     expect(ragRes.body.sources).toEqual([]);
   });
 
+  test('refines budget and preferences, compares visible games and clears stale selections', async () => {
+    let shoppingContext;
+    const ask = async (message) => {
+      const res = await requestJson('/chat/rag', {
+        method: 'POST', body: JSON.stringify({ message, shoppingContext }),
+      });
+      expect(res.status).toBe(200);
+      shoppingContext = res.body.shoppingContext;
+      return res.body;
+    };
+    await ask('我想找 50 美元以下的遊戲');
+    await ask('不要恐怖的');
+    expect(shoppingContext.budget).toBe(50);
+    await ask('預算改成 30 美元');
+    const choices = await ask('有適合新手的嗎？');
+    expect(shoppingContext.preferences).toEqual(expect.arrayContaining(['新手', '不要恐怖']));
+    expect(shoppingContext.budget).toBe(30);
+    expect(choices.sources).toHaveLength(2);
+    expect(shoppingContext.gameIds).not.toContain(7);
+    for (const price of shoppingContext.prices) expect(Number(price.slice(1))).toBeLessThanOrEqual(30);
+    const compared = await ask('幫我比較這兩款');
+    expect(compared.mode).toBe('product-comparison');
+    expect(compared.comparison.map(row => row.gameId).sort()).toEqual(choices.sources.map(s => s.gameId).sort());
+    expect((await ask('第二款多少錢？')).sources[0].gameId).toBe(compared.comparison[1].gameId);
+    expect((await ask('預算改成 1 美元')).sources).toEqual([]);
+    expect((await ask('幫我加入購物車')).mode).toBe('clarification');
+    await ask('預算改成 30 美元');
+    expect((await ask('改成恐怖遊戲')).sources.map(s => s.gameId)).toEqual([7]);
+    expect((await ask('幫我比較這兩款')).mode).toBe('clarification');
+  });
+
+  test('shopping follow-ups keep catalog order and add only the selected game', async () => {
+    const username = 'conversation_' + Date.now();
+    const body = JSON.stringify({ username, password: 'Password1!' });
+    await requestJson('/register', { method: 'POST', body });
+    const login = await requestJson('/login', { method: 'POST', body });
+    const headers = { Authorization: 'Bearer ' + login.body.token };
+    const ask = async (message, shoppingContext = undefined, auth = headers) => {
+      const response = await requestJson('/chat/rag', {
+        method: 'POST', headers: auth, body: JSON.stringify({ message, shoppingContext }),
+      });
+      expect(response.status).toBe(200);
+      return response.body;
+    };
+    const start = await ask('推薦 30 美元以下的 RPG');
+    const context = start.shoppingContext;
+    expect(context.budget).toBe(30);
+    expect(context.gameIds).toEqual(start.sources.map(source => source.gameId));
+    expect(context.gameIds).toHaveLength(2);
+    const cheaper = await ask('有沒有更便宜的？', context);
+    const ceiling = Math.max(...start.sources.map(source => Number(source.price.slice(1))));
+    expect(cheaper.sources.length).toBeGreaterThan(0);
+    for (const source of cheaper.sources) {
+      expect(Number(source.price.slice(1))).toBeLessThan(ceiling);
+      expect([4, 5, 6]).toContain(source.gameId);
+    }
+    const detail = await ask('第二款適合新手嗎？', context);
+    expect(detail.reply).toContain(start.sources[1].title);
+    expect(detail.shoppingContext.focusedId).toBe(context.gameIds[1]);
+    expect((await ask('怎麼付款？', context)).shoppingContext).toBeUndefined();
+    for (const value of [undefined, context, { ...context, gameIds: [99999] }, { gameIds: 'invalid' }]) {
+      expect((await ask('幫我加入購物車', value)).mode).toBe('clarification');
+    }
+    expect((await ask('第三款加入購物車', context)).mode).toBe('clarification');
+    expect((await ask('不要幫我加入購物車', context)).mode).toBe('clarification');
+    const stale = { ...detail.shoppingContext, prices: ['$1.00', '$1.00'] };
+    expect((await ask('幫我加入購物車', stale)).reply).toContain('價格有變動');
+    expect((await ask('幫我加入購物車', detail.shoppingContext, {})).reply).toContain('登入');
+    expect((await requestJson('/cart', { headers })).body).toEqual([]);
+    const added = await ask('幫我加入購物車', detail.shoppingContext);
+    expect(added.agentPlan.steps[0].status).toBe('done');
+    expect((await requestJson('/cart', { headers })).body).toEqual([
+      expect.objectContaining({ id: context.gameIds[1], quantity: 1 }),
+    ]);
+  });
+
   test('rag endpoint asks users to log in before checking personal orders', async () => {
     const ragRes = await requestJson('/chat/rag', {
       method: 'POST',

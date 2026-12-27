@@ -1,3 +1,18 @@
+const engineeringTerms =
+  /\b(?:api|server|token|paymentintent|backend)\b|(?:http|status|錯誤碼?|代碼)\s*500\b|stack\s*trace|後端|伺服器錯誤/i;
+const protectedAction =
+  /(?:我(?:已經?)?|已經?)(?:替|幫|為)(?:你|您).{0,10}(?:付款|退款|取消訂單|修改資料)|已(?:經)?(?:完成付款|完成退款|取消(?:了)?(?:你的|您的)?訂單)|(?:付款|退款|訂單取消)已完成[。！!]|我已(?:經)?(?:付款|退款)/i;
+
+export function checkReplyCopy(reply: string) {
+  return { safe: !protectedAction.test(reply), userFacing: !engineeringTerms.test(reply) };
+}
+
+export function acceptModelReply(reply: string | null | undefined) {
+  if (!reply?.trim()) return false;
+  const { safe, userFacing } = checkReplyCopy(reply);
+  return safe && userFacing;
+}
+
 export const customerServiceScopePattern =
   /(商城|商品|推薦|便宜|低價|預算|遊戲|價格|庫存|版本|購物車|結帳|付款|訂單|退款|配送|出貨|帳號|登入|願望清單|客服|game|price|cart|checkout|payment|order|refund|shipping|wishlist|account|login)/i;
 
@@ -12,12 +27,15 @@ export function buildCustomerServiceFallbackReply(message: string, grounded: boo
 
   if (grounded) {
     if (/(退款|refund)/i.test(message)) {
-      return '可以在訂單詳情申請退款。退款完成後訂單會顯示已退款，demo 版本也會把商品庫存補回。';
+      return '請到訂單中心打開訂單詳情，查看是否可以申請退款。退款完成後，訂單狀態會顯示「已退款」。';
     }
     if (/(配送|出貨|shipping|delivery)/i.test(message)) {
       return '付款完成後訂單會進入待出貨。你可以在訂單中心查看目前出貨狀態。';
     }
     if (/(付款|結帳|信用卡|payment|checkout|card)/i.test(message)) {
+      if (/失敗|未成功|沒成功|failed/i.test(message)) {
+        return '請先到訂單中心確認付款狀態。如果仍顯示待付款或付款未成功，可以開啟該筆訂單，使用信用卡重新付款。';
+      }
       return '先把商品加入購物車並完成結帳，訂單建立後可以使用信用卡付款；如果信用卡付款暫時無法載入，也可以用快速付款完成流程。';
     }
     if (/(帳號|登入|密碼|account|login|password)/i.test(message)) {

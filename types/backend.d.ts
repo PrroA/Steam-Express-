@@ -237,7 +237,16 @@ export interface ConfirmPaymentIntentBody {
   paymentIntentId: string;
 }
 
+export interface ShoppingContext {
+  gameIds: number[];
+  prices: string[];
+  focusedId?: number;
+  budget?: number;
+  preferences: string[];
+}
+
 export interface GptReplyBody {
+  shoppingContext?: ShoppingContext;
   message: string;
   clientProfile?: {
     recentlyViewedIds?: number[];

@@ -1,3 +1,5 @@
+import { classifyChatIntent, wantsWishlistAction, wantsCompareAction, wantsCartAction, wantsCheckoutPrepAction } from '../chatIntent';
+import { matchesPreferences, parseFollowUp, readContext, refineShopping, shoppingPreferences } from '../shoppingConversation';
 import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
 import type { Socket } from 'socket.io';
@@ -8,7 +10,7 @@ import { retrieveRagContext } from '../rag';
 import type { RagSearchResult } from '../rag';
 import { getAiUsageEvents, getAiUsageSummary, recordAiUsage } from '../aiUsageLog';
 import { isExpectedAiProviderFallback } from '../aiProviderError';
-import { buildCustomerServiceFallbackReply, isCustomerServiceQuestion } from '../customerServiceReply';
+import { acceptModelReply, buildCustomerServiceFallbackReply, isCustomerServiceQuestion } from '../customerServiceReply';
 
 type TypedRequest<TBody> = Request & { body: TBody };
 type RequestWithRequestId = Request & { requestId?: string };
@@ -135,19 +137,6 @@ const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:7b-instruct';
 const OPENAI_CHAT_MODEL = process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini';
 
-const recommendationPattern = /(推薦|便宜|低價|預算|好玩|新手|熱門|遊戲|商品|庫存|版本|recommend|cheap|price|game|stock)/i;
-const productSearchPattern =
-  /(找|搜尋|查詢|篩選|有沒有|想玩|適合|新手|放鬆|劇情|多人|合作|恐怖|不要|以下|預算|便宜|search|find|filter|looking for)/i;
-const productDecisionPattern =
-  /(比較|比一比|哪一款|哪款|怎麼選|該買|適合|預算|不超過|以內|推薦.*還是|compare|versus|\bvs\b|which|choose|budget|under|below|for me)/i;
-const productComparisonPattern = /(比較|比一比|差異|哪個|哪一款|哪款|vs|versus|compare|comparison|better)/i;
-const cartReviewPattern = /(購物車.*健檢|檢查.*購物車|購物車.*適合|購物車.*建議|結帳前.*建議|cart.*review|review.*cart|check.*cart)/i;
-const orderCarePattern =
-  /(訂單.*接下來|訂單.*怎麼辦|訂單.*退款|這筆.*退款|這筆.*怎麼辦|付款後.*怎麼辦|付款後.*處理|售後|after.*order|order.*next|refund.*order)/i;
-const orderLookupPattern = /(我的訂單|訂單狀態|查訂單|最近訂單|訂單進度|付款狀態|出貨狀態|my order|order status)/i;
-
-const shoppingAgentPattern =
-  /(幫我|代我|自動|購物助理|AI 助理|agent|assistant|加入比較|加入願望清單|加入購物車|結帳|下單|收藏|wishlist|checkout|buy|add.*compare|add.*wishlist|add.*cart)/i;
 
 async function queryOllama(messages: ChatMessage[], temperature = 0.4): Promise<string | null> {
   try {
@@ -179,6 +168,7 @@ async function queryAssistant({
   messages: ChatMessage[];
   temperature?: number;
 }): Promise<{ reply: string; provider: 'openai' | 'ollama' } | null> {
+  if (process.env.NODE_ENV === 'test') return null;
   if (openaiClient) {
     try {
       const completion = await openaiClient.chat.completions.create({
@@ -187,7 +177,8 @@ async function queryAssistant({
         messages,
       });
       const reply = completion.choices?.[0]?.message?.content?.trim();
-      if (reply) return { reply, provider: 'openai' };
+      if (reply && acceptModelReply(reply)) return { reply, provider: 'openai' };
+      if (reply) return null;
     } catch (error) {
       if (!isExpectedAiProviderFallback(error)) {
         const typedError = error as { message?: string };
@@ -197,7 +188,7 @@ async function queryAssistant({
   }
 
   const localReply = await queryOllama(messages, temperature);
-  if (localReply) return { reply: localReply, provider: 'ollama' };
+  if (localReply && acceptModelReply(localReply)) return { reply: localReply, provider: 'ollama' };
 
   return null;
 }
@@ -215,79 +206,6 @@ function getOptionalUser(req: Request, secretKey: string): JwtUser | null {
   }
 }
 
-function isServiceQuestion(message: string) {
-  return isCustomerServiceQuestion(message);
-}
-
-function isProductRecommendationQuestion(message: string) {
-  return recommendationPattern.test(message);
-}
-
-function isProductSearchQuestion(message: string) {
-  if (!productSearchPattern.test(message)) return false;
-  if (/推薦|recommend/i.test(message)) return false;
-  if (!/(找|搜尋|查詢|篩選|有沒有|想玩|想找|search|find|filter|looking for)/i.test(message)) return false;
-  if (/訂單|付款|退款|出貨|配送|帳號|登入|註冊|order|payment|refund|shipping|account|login/i.test(message)) {
-    return false;
-  }
-  return true;
-}
-
-function isProductDecisionQuestion(message: string) {
-  const hasDecisionQualifier =
-    /(比較|比一比|哪一款|哪款|怎麼選|該買|預算|不超過|低於|小於|以內|compare|versus|\bvs\b|which|choose|budget|under|below)/i.test(
-      message
-    );
-  return hasDecisionQualifier && productDecisionPattern.test(message) && recommendationPattern.test(message);
-}
-
-function isProductComparisonQuestion(message: string, state: RouteDeps['state']) {
-  return productComparisonPattern.test(message) && findMentionedGames(state.games, message).length >= 2;
-}
-
-function isCartReviewQuestion(message: string) {
-  return cartReviewPattern.test(message);
-}
-
-function isOrderCareQuestion(message: string) {
-  return orderCarePattern.test(message);
-}
-
-function isOrderLookupQuestion(message: string) {
-  return orderLookupPattern.test(message);
-}
-
-function wantsWishlistAction(message: string) {
-  return /(願望清單|收藏|wishlist|save)/i.test(message);
-}
-
-function wantsCompareAction(message: string) {
-  return /(加入比較|比一比|比較|compare|versus|\bvs\b)/i.test(message);
-}
-
-function wantsCartAction(message: string) {
-  return /(加入購物車|放進購物車|加到購物車|cart|checkout|buy|結帳|下單)/i.test(message);
-}
-
-function wantsCheckoutPrepAction(message: string) {
-  return /(checkout|buy|結帳|下單|付款流程)/i.test(message);
-}
-
-function isShoppingAgentQuestion(message: string) {
-  if (!shoppingAgentPattern.test(message)) return false;
-  if (/order|payment|refund|shipping|account|login|訂單|付款|退款|配送|出貨|帳號|登入/i.test(message)) {
-    return false;
-  }
-  return (
-    recommendationPattern.test(message) ||
-    productDecisionPattern.test(message) ||
-    productSearchPattern.test(message) ||
-    wantsWishlistAction(message) ||
-    wantsCompareAction(message) ||
-    wantsCartAction(message) ||
-    wantsCheckoutPrepAction(message)
-  );
-}
 
 function toPrice(value: string | number | undefined) {
   const parsed =
@@ -547,7 +465,7 @@ function extractBudget(message: string) {
   if (explicitBudget) return Number(explicitBudget[1]);
 
   const dollarAmount = normalized.match(/\$\s*(\d+(?:\.\d+)?)/);
-  return dollarAmount ? Number(dollarAmount[1]) : null;
+  return dollarAmount ? Number(dollarAmount[1]) : extractProductSearchIntent(message).budgetMax;
 }
 
 function extractDecisionTerms(message: string) {
@@ -830,8 +748,10 @@ function buildProductDecision(
   user: JwtUser | null,
   clientProfile?: ClientPreferenceProfile
 ): ProductDecisionResult {
-  const activeGames = state.games.filter((game) => game.isActive !== false);
   const budget = extractBudget(message);
+  const preferences = shoppingPreferences(message);
+  const activeGames = state.games.filter(game => game.isActive !== false &&
+    (budget === null || getGameLowestPrice(game) <= budget) && matchesPreferences(game, preferences));
   const { labels, terms } = extractDecisionTerms(message);
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
 
@@ -931,9 +851,10 @@ function buildProductComparison(
   state: RouteDeps['state'],
   message: string,
   user: JwtUser | null,
-  clientProfile?: ClientPreferenceProfile
+  clientProfile?: ClientPreferenceProfile,
+  candidates?: Game[]
 ): ProductComparisonResult {
-  const mentionedGames = findMentionedGames(state.games, message).slice(0, 3);
+  const mentionedGames = candidates ?? findMentionedGames(state.games, message).slice(0, 3);
   const { terms } = extractDecisionTerms(message);
   const budget = extractBudget(message);
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
@@ -1686,7 +1607,122 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
     const hasClientSignals = hasClientPreferenceSignals(clientProfile);
     const debugEnabled = shouldIncludeRagDebug(req);
 
-    if (isOrderCareQuestion(message)) {
+    const follow = parseFollowUp(message);
+    const previous = readContext(req.body?.shoppingContext);
+    const filters = previous && refineShopping(message, previous);
+    if (filters) {
+      const { budget, preferences } = filters;
+      const beginner = preferences.some(term => /新手|入門/.test(term));
+      const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
+      const search = extractProductSearchIntent(preferences.join(' '));
+      search.budgetMax = budget ?? null;
+      const picks = state.games
+        .filter(game => game.isActive !== false && getAvailableStock(game) > 0 &&
+          (budget === undefined || getGameLowestPrice(game) <= budget) && matchesPreferences(game, preferences))
+        .map(game => ({ game, score: scoreGameForSearch(game, search, profile) }))
+        .sort((a, b) => b.score - a.score || getGameLowestPrice(a.game) - getGameLowestPrice(b.game))
+        .slice(0, 2);
+      const sources = picks.map(({ game }, i) => createCatalogSource(game, i));
+      const conditions = [budget === undefined ? '不限預算' : money(budget) + ' 以內', ...preferences].join('、');
+      const reply = sources.length ? [
+        '依照你更新的條件（' + conditions + '），可以看看這幾款：',
+        ...sources.map((source, i) => (i + 1) + '. ' + source.title + ' ' + source.price),
+        beginner ? '商品介紹沒有標明難度，我先按遊戲類型和描述篩選，建議再看看實際玩法。' : '',
+      ].filter(Boolean).join('\n') : '目前沒有符合「' + conditions + '」的遊戲。可以調整預算或換個類型。';
+      return res.json({
+        mode: 'product-search', grounded: sources.length > 0, sources, reply,
+        shoppingContext: { ...filters, gameIds: picks.map(({game}) => game.id), prices: sources.map(s => s.price) },
+      });
+    }
+    if (follow) {
+      const clarify = (reply: string) => res.json({ reply, grounded: false, sources: [], mode: 'clarification' });
+      if (!previous || follow.kind === 'clarify') {
+        return clarify('你指的是哪款遊戲？請先告訴我想找的類型或預算，我再幫你挑選。');
+      }
+      const active = state.games.filter(game => game.isActive !== false);
+      const { gameIds, focusedId, budget, preferences } = previous;
+      if (!gameIds.length) return res.json({
+        mode: 'clarification', grounded: false, sources: [], shoppingContext: previous,
+        reply: '目前沒有候選商品，請先調整搜尋條件。',
+      });
+      if (follow.kind === 'compare') {
+        if (gameIds.length < 2) return res.json({
+          mode: 'clarification', grounded: false, sources: [], shoppingContext: previous,
+          reply: '目前只有一款遊戲，請放寬條件或指定另一款一起比較。',
+        });
+        const pair = active.filter(game => gameIds.includes(game.id));
+        if (pair.length !== 2 || pair.some(game => money(getGameLowestPrice(game)) !== previous.prices[gameIds.indexOf(game.id)])) {
+          return clarify('先前的商品或價格有變動，請重新搜尋。');
+        }
+        const criteria = [...preferences, budget === undefined ? '' : '預算 ' + budget].join(' ');
+        const result = buildProductComparison(state, criteria, user, clientProfile, pair);
+        return res.json({
+          mode: 'product-comparison', grounded: true, reply: result.reply, sources: result.sources,
+          comparison: result.comparison,
+          shoppingContext: { preferences, budget, gameIds: result.comparison.map(row => row.gameId),
+            prices: result.comparison.map(row => row.price) },
+        });
+      }
+      const selected = focusedId ?? (gameIds.length === 1 ? gameIds[0] : undefined);
+      if (follow.kind === 'cheaper') {
+        const anchors = (selected ? [selected] : gameIds).map(id => active.find(game => game.id === id));
+        if (anchors.some(game => !game)) return clarify('先前的商品已下架，請重新搜尋。');
+        const price = Math.max(...anchors.map(game => getGameLowestPrice(game!)));
+        const games = active.filter(game => {
+          const cost = getGameLowestPrice(game);
+          return cost > 0 && cost < price && (budget === undefined || cost <= budget) &&
+            getAvailableStock(game) > 0 && matchesPreferences(game, preferences);
+        }).sort((a, b) => getGameLowestPrice(a) - getGameLowestPrice(b)).slice(0, 2);
+        if (!games.length) return res.json({
+          reply: '目前沒有符合原本條件又更便宜的遊戲。要換個類型看看嗎？',
+          grounded: false, mode: 'product-search', sources: [], shoppingContext: previous,
+        });
+        const sources = games.map((game, i) => createCatalogSource(game, i, '符合原本條件，價格更低'));
+        return res.json({
+          mode: 'product-search', grounded: true, sources,
+          reply: ['比 ' + money(price) + ' 便宜的選擇有', ...sources.map((s, i) => (i + 1) + '. ' + s.title + ' ' + s.price)].join('\n'),
+          shoppingContext: { preferences, budget, gameIds: games.map(game => game.id), prices: sources.map(s => s.price) },
+        });
+      }
+      const id = follow.index ? gameIds[follow.index - 1] : selected;
+      if (!id) return res.json({
+        reply: '請指定畫面上的商品，例如「第一款」或「第二款」。',
+        grounded: false, mode: 'clarification', sources: [], shoppingContext: previous,
+      });
+      const game = active.find(item => item.id === id);
+      if (!game) return clarify('這款遊戲已下架，請重新搜尋。');
+      const sources = [createCatalogSource(game, 0)];
+      const shoppingContext = { ...previous, focusedId: id };
+      if (follow.kind === 'cart') {
+        const variant = game.variants?.find(item => Number(item.stock) > 0);
+        if (!variant || previous.prices[gameIds.indexOf(id)] !== sources[0].price ||
+            toPrice(variant.price) !== getGameLowestPrice(game) ||
+            (budget !== undefined && toPrice(variant.price) > budget)) {
+          return clarify('目前可購買的版本或價格有變動，請到商品頁確認後再加入購物車。');
+        }
+        const step = addRecommendedGameToCart(state, user, game);
+        return res.json({
+          mode: 'shopping-agent', reply: step.detail, grounded: true, sources, shoppingContext,
+          agentPlan: { goal: message, summary: game.name, steps: [step], nextHref: step.href },
+        });
+      }
+      const beginner = /新手|入門|上手/.test(message);
+      const advice = /dark fantasy|horror/i.test(game.description || '')
+        ? '題材偏暗黑，喜歡輕鬆氛圍的話可以先看看其他款。' : '建議先看看玩法介紹，再決定是否入手。';
+      return res.json({
+        mode: 'product-detail', grounded: true, sources, shoppingContext,
+        reply: game.name + ' 最低 ' + sources[0].price + '，目前庫存 ' + getAvailableStock(game) + ' 件。' +
+          (beginner ? '商品介紹沒有標明上手難度。' + advice : game.description || ''),
+      });
+    }
+
+    const contextFor = (sources: ChatSource[]) => {
+      const gameIds = sources.slice(0, 2).flatMap(source => source.gameId ?? []);
+      const prices = sources.slice(0, 2).map(source => source.price);
+      return gameIds.length ? { gameIds, prices, budget: extractBudget(message) ?? undefined, preferences: shoppingPreferences(message) } : undefined;
+    };
+    const intent = classifyChatIntent(message, () => findMentionedGames(state.games, message).length >= 2);
+    if (intent === 'order-care') {
       if (!user) {
         return res.json({
           reply: '登入後我才能幫你查看自己的訂單售後狀態。你可以使用試用帳號快速登入，再到訂單中心建立或查看訂單。',
@@ -1718,7 +1754,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       });
     }
 
-    if (isOrderLookupQuestion(message)) {
+    if (intent === 'order-status') {
       if (!user) {
         return res.json({
           reply: '登入後我才能幫你查看自己的訂單狀態。你也可以先到訂單中心查看，或使用試用帳號快速登入體驗完整流程。',
@@ -1739,7 +1775,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       });
     }
 
-    if (isCartReviewQuestion(message)) {
+    if (intent === 'cart-review') {
       if (!user) {
         return res.json({
           reply: '登入後我才能幫你查看自己的購物車。你可以使用試用帳號快速登入，再把商品加入購物車，我就能幫你做結帳前建議。',
@@ -1761,7 +1797,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       });
     }
 
-    if (isShoppingAgentQuestion(message)) {
+    if (intent === 'shopping-agent') {
       const agent = buildShoppingAgentPlan(state, message, user, clientProfile);
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
@@ -1769,12 +1805,13 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         grounded: agent.sources.length > 0,
         mode: user || hasClientSignals ? 'personalized-shopping-agent' : 'shopping-agent',
         sources: agent.sources,
+        shoppingContext: contextFor(agent.sources),
         agentPlan: agent.agentPlan,
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }
 
-    if (isProductComparisonQuestion(message, state)) {
+    if (intent === 'comparison') {
       const comparison = buildProductComparison(state, message, user, clientProfile);
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
@@ -1782,12 +1819,13 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         grounded: comparison.sources.length > 0,
         mode: user || hasClientSignals ? 'personalized-product-comparison' : 'product-comparison',
         sources: comparison.sources,
+        shoppingContext: contextFor(comparison.sources),
         comparison: comparison.comparison,
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }
 
-    if (isProductSearchQuestion(message) && !/(哪一款|哪款|哪個|選|比較|choose|which|vs|versus|compare)/i.test(message)) {
+    if (intent === 'search') {
       const search = buildProductSearch(state, message, user, clientProfile);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation: search });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
@@ -1797,11 +1835,12 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         mode: user || hasClientSignals ? 'personalized-product-search' : 'product-search',
         provider: polished?.provider,
         sources: search.sources,
+        shoppingContext: contextFor(search.sources),
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }
 
-    if (isProductDecisionQuestion(message)) {
+    if (intent === 'decision') {
       const decision = buildProductDecision(state, message, user, clientProfile);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation: decision });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
@@ -1811,11 +1850,12 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         mode: user || hasClientSignals ? 'personalized-product-decision' : 'product-decision',
         provider: polished?.provider,
         sources: decision.sources,
+        shoppingContext: contextFor(decision.sources),
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }
 
-    if (isProductRecommendationQuestion(message)) {
+    if (intent === 'recommendation') {
       const recommendation = buildRecommendation(state, message, user, clientProfile);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
@@ -1825,6 +1865,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         mode: user || hasClientSignals ? 'personalized-recommendation' : 'product-recommendation',
         provider: polished?.provider,
         sources: recommendation.sources,
+        shoppingContext: contextFor(recommendation.sources),
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }
@@ -1838,7 +1879,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
     }));
     const grounded = contexts.length > 0;
 
-    if (!grounded && !isServiceQuestion(message)) {
+    if (!grounded && !isCustomerServiceQuestion(message)) {
       return res.json({
         reply: buildCustomerServiceFallbackReply(message, false),
         grounded: false,
