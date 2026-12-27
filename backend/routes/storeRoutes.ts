@@ -33,7 +33,8 @@ function handle<T extends Request>(handler: (req: T, res: Response) => Promise<u
   };
 }
 
-export function registerStoreRoutes({ app, state, authenticate, isAdmin }: RouteDeps, catalog: GameRepository) {
+export function registerStoreRoutes({ app, state, authenticate, isAdmin }: RouteDeps, catalog: GameRepository,
+  members?: import('../prismaUserRepository').Members) {
   const { reviews, wishlists } = state;
   const normalizePrice = (rawPrice: string) => {
     const trimmed = String(rawPrice || '').trim();
@@ -298,10 +299,14 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     )
   );
 
-  app.post('/wishlist', authenticate, (req: TypedAuthRequest<AddWishlistBody>, res: Response) => {
+  app.post('/wishlist', authenticate, handle(async (req: TypedAuthRequest<AddWishlistBody>, res: Response) => {
     const userId = req.user.id;
     const { id } = req.body;
 
+    if (members) {
+      if (!Number.isInteger(id) || !(await catalog.find(id))) return res.status(400).json({ message: '找不到商品。' });
+      return res.json({ message: '已加入收藏', wishlist: await members.wishlist(userId, id) });
+    }
     if (!wishlists[userId]) {
       wishlists[userId] = [];
     }
@@ -310,7 +315,7 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     }
     persistState(state);
     return res.status(200).json({ message: '已添加到收藏清單', wishlist: wishlists[userId] });
-  });
+  }));
 
   app.get(
     '/wishlist',
@@ -318,22 +323,26 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     handle(async (req: TypedAuthRequest, res: Response) => {
       const userId = req.user.id;
       const games = await catalog.list(true);
-      const gamesInWishlist = (wishlists[userId] || [])
+      const gamesInWishlist = (members ? await members.wishlist(userId) : wishlists[userId] || [])
         .map((gameId) => games.find((game) => game.id === gameId))
         .filter(Boolean);
       return res.status(200).json(gamesInWishlist);
     })
   );
 
-  app.delete('/wishlist/:id', authenticate, (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
+  app.delete('/wishlist/:id', authenticate, handle(async (req: TypedAuthRequest<unknown, IdParam>, res: Response) => {
     const userId = req.user.id;
     const gameId = parseInt(req.params.id, 10);
+    if (members) {
+      if (!Number.isInteger(gameId)) return res.status(400).json({ message: '找不到商品。' });
+      return res.json({ message: '已移除收藏', wishlist: await members.wishlist(userId, gameId, true) });
+    }
     if (wishlists[userId]) {
       wishlists[userId] = wishlists[userId].filter((id) => id !== gameId);
     }
     persistState(state);
     return res.status(200).json({ message: '已移除收藏', wishlist: wishlists[userId] });
-  });
+  }));
 
   app.get('/reviews/:gameId', (req: TypedRequest<unknown, GameIdParam>, res: Response) => {
     const { gameId } = req.params;

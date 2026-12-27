@@ -17,7 +17,11 @@ import type {
 type TypedRequest<TBody> = Request & { body: TBody };
 type TypedAuthRequest<TBody = unknown> = TypedAuthenticatedRequest<TBody>;
 
-export function registerAuthRoutes({ app, state, secretKey, authenticate }: RouteDeps) {
+import { registerPostgresAuth } from './postgresAuth';
+import type { Members } from '../prismaUserRepository';
+
+export function registerAuthRoutes(deps: RouteDeps, members?: Members) {
+  const { app, state, secretKey, authenticate } = deps;
   const { users, resetTokens } = state;
   const smtpHost = process.env.SMTP_HOST;
   const smtpPort = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587;
@@ -88,7 +92,7 @@ export function registerAuthRoutes({ app, state, secretKey, authenticate }: Rout
     resetUrl: string;
   }) => {
     if (!mailTransporter || !smtpFrom) {
-      return { emailSent: false, reason: 'SMTP 尚未設定完成' };
+      return { emailSent: false, reason: '目前無法寄送重設密碼信，請稍後再試。' };
     }
 
     try {
@@ -107,7 +111,7 @@ export function registerAuthRoutes({ app, state, secretKey, authenticate }: Rout
         ].join('\n'),
         html: `
           <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #1f2937;">
-            <p>Hi ${username},</p>
+            <p>Hi ${username.replace(/&/g, '&amp;').replace(/</g, '&lt;')},</p>
             <p>你收到這封信是因為你要求重設密碼。</p>
             <p>請點擊以下連結完成重設（<strong>15 分鐘內有效</strong>）：</p>
             <p><a href="${resetUrl}" target="_blank" rel="noopener noreferrer">${resetUrl}</a></p>
@@ -121,6 +125,8 @@ export function registerAuthRoutes({ app, state, secretKey, authenticate }: Rout
       return { emailSent: false, reason: '寄信服務暫時不可用' };
     }
   };
+
+  if (members) return registerPostgresAuth(app, members, frontendBaseUrl, sendResetEmail);
 
   const resetPasswordHandler = async (req: TypedRequest<ResetPasswordBody>, res: Response) => {
     const token = req.body.token || req.body.resetToken;

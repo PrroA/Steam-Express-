@@ -1,5 +1,43 @@
 # Database Roadmap
 
+## 第九階段：商品擴充與混合搜尋
+
+SQLite 啟動時會一次性補入 25 款遊戲，依名稱去重，不覆蓋現有資料。首次啟動前可設定 SEED_POPULAR_GAMES=false 跳過。價格與庫存為展示值，圖片由 Steam 提供。PostgreSQL 請在匯入舊資料後執行 `npm run db:seed-games`，可重複執行。以下指令需要在終端設定 DATABASE_URL（指向目標開發庫）。
+
+選用語意搜尋時，使用已安裝 pgvector 的 PostgreSQL。若使用 Docker，先停止原本占用 5433 的服務，再啟動獨立資料卷（不含原本資料）：
+
+```powershell
+docker compose -f compose.yaml -f compose.vector.yaml up -d --wait postgres
+npm run db:generate
+npm run db:deploy
+# 需要匯入舊快照時，在 seed 之前執行
+npm run db:seed-games
+ollama pull bge-m3
+npm run search:index
+$env:STORE_DB = 'postgres'
+$env:HYBRID_SEARCH = 'true'
+npm run search:eval
+npm run dev
+```
+
+Ollama 必須在後端可連線的位置執行，預設為 http://127.0.0.1:11434，可設定 OLLAMA_BASE_URL。索引指令需要建立 vector extension 的權限。商品名稱、描述或玩法變更時重跑 search:index；舊內容不參與向量加分，價格與庫存變更不必重建。小型商品庫使用精確餘弦距離搜尋。
+
+客服的搜尋、推薦與購買判斷將查詢文字送至 /api/embed，不附帶會員紀錄。模型或向量表不可用時只用關鍵字與個人化分數。search:eval 用五題比較前兩名命中率，未開 HYBRID_SEARCH 時只評估關鍵字，開啟後缺少向量會報錯。這是小型回歸題組，不代表真實流量準確率。
+
+## 第八階段：客服與商城資料
+
+PostgreSQL 模式下，/chat/rag 每次讀取上架商品與已驗證會員的購物車、收藏及訂單摘要。未登入只能使用公開資料，失效憑證需重新登入。推薦只將已付款商品視為購買紀錄。詢問「商品名稱＋價格和庫存」可直接取得可購買版本，訂單狀態也不依賴外部模型。購物助理儲存前會再檢查商品及會員購物車版本，發生衝突時請重新確認。
+
+執行下方的 test:pg-checkout 時請使用獨立空庫。測試不呼叫模型，會驗證詢價、售完與取消後回補、購物車、個人化推薦和會員隔離。
+
+## 第七階段：PostgreSQL 會員
+
+STORE_DB=postgres 時，註冊、登入、個人資料、收藏與密碼重設都使用 PostgreSQL，不再要求 SQLite 有對應會員。切換資料庫後請重新登入。管理員需從可信的 SQLite 快照匯入，ADMIN_PASSWORD 不會修改已匯入的密碼。新庫要匯入快照時，請先匯入再註冊或開 Demo，否則匯入工具會拒絕非空資料庫。
+
+升級前確認帳號及非空 Email 在去除頭尾空白、轉成小寫後沒有重複，否則第五個 migration 會失敗。登入仍區分帳號大小寫。重設信沿用 SMTP 設定，連結有效 15 分鐘，只能使用一次。僅測試環境或明確設定 NODE_ENV=development 及 EXPOSE_RESET_TOKEN=true 的本機可在回應取得連結。密碼變更後舊登入失效。
+
+每次 Demo 登入都建立獨立體驗會員，不共用訂單。舊體驗資料尚無自動清除機制，未付款訂單仍會占用庫存。舊版 demo_user 不會自動指派給新訪客。
+
 ## 第六階段：切換商城 API（本機驗證）
 
 預設 STORE_DB=sqlite。先用同一份 SQLite 快照匯入會員、商品和版本（見下方匯入步驟），舊訂單和購物車不會移轉。已匯入的開發庫只需更新 schema。PowerShell 範例：
@@ -15,7 +53,7 @@ npm run dev
 
 登入已匯入的會員，從商品頁加購、結帳，在訂單中心取消並檢查庫存。購物車回傳 checkoutKey，結帳時必須帶回；修改購物車會換新值。扣庫存、建立訂單及清空購物車在同一筆交易完成。重送舊訂單的識別碼只會取得原訂單。
 
-商品、購物車、訂單查詢、取消及管理員訂單列表走 PostgreSQL。只有非 production 且 PG_DEMO_PAY=true 才開放模擬付款與退款。Stripe、物流、交易紀錄、後台統計及再次購買尚未接入。會員登入、AI、評論與收藏仍使用原本的狀態，AI 可能讀到舊庫存或舊訂單。會員 ID、帳號和密碼雜湊必須吻合，註冊或改密碼後尚不會同步；重開 Demo 不會清除 PostgreSQL 資料。請勿用於正式流量。
+商品、購物車、訂單查詢、取消及管理員訂單列表走 PostgreSQL。只有非 production 且 PG_DEMO_PAY=true 才開放模擬付款與退款。Stripe、物流、交易紀錄、後台統計及再次購買尚未接入。評論仍讀取原有狀態。請勿用於正式流量。
 
 切回時停止服務、設定 `$env:STORE_DB = 'sqlite'` 並重啟。兩邊不會同步交易，也不會在連線失敗時自動換庫。
 
@@ -33,7 +71,7 @@ Remove-Item Env:DATABASE_URL
 npm run test:pg-checkout
 ```
 
-測試會新增及清除測試資料，序號仍會遞增。HTTP 測試使用模擬登入身分，不驗證 JWT。
+測試會新增及清除測試資料，序號仍會遞增。HTTP 測試會實際註冊、登入、驗證 JWT、重設密碼及操作購物車和訂單，不寄送郵件。
 
 ## 第二階段：商品 Repository
 

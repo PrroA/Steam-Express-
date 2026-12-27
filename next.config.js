@@ -56,6 +56,7 @@ const nextConfig = {
   output: 'standalone',
   images: {
     remotePatterns: [
+      { protocol: 'https', hostname: 'shared.fastly.steamstatic.com', pathname: '/store_item_assets/steam/apps/**' },
       { protocol: 'https', hostname: 'steam-express.onrender.com' },
       { protocol: 'https', hostname: 'upload.wikimedia.org' },
       { protocol: 'http', hostname: 'localhost' },

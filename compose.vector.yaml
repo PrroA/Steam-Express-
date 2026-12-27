@@ -1,0 +1,7 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    volumes:
+      - gogo_vector_pg:/var/lib/postgresql/data
+volumes:
+  gogo_vector_pg:

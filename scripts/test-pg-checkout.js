@@ -4,42 +4,98 @@ const { PrismaClient } = require('@prisma/client');
 const { checkoutPostgres, transitionPostgresOrder: transition } = require('../backend-build/prismaCheckout');
 const { InventoryConflict } = require('../backend-build/inventory');
 const express = require('express');
+const { createPrismaUserRepository } = require('../backend-build/prismaUserRepository');
+const { registerAuthRoutes } = require('../backend-build/routes/authRoutes');
+const { registerChatRoutes } = require('../backend-build/routes/chatRoutes');
+const { createAuthMiddleware } = require('../backend-build/middleware/auth');
 const { registerPostgresOrders } = require('../backend-build/routes/postgresOrders');
 const { registerStoreRoutes } = require('../backend-build/routes/storeRoutes');
 const { createPrismaGameRepository } = require('../backend-build/prismaGameRepository');
 
 async function testHttp(db, ids, gameId, stock) {
-  const users = (await db.user.findMany({ where: { id: { in: ids } } }))
-    .map(user => ({ ...user, password: user.passwordHash }));
+  process.env.NODE_ENV = 'test';
+  delete process.env.SMTP_HOST;
+  const secretKey = randomUUID();
+  const members = createPrismaUserRepository(db, secretKey);
+  const tokens = [];
   const app = express();
   app.use(express.json());
   const deps = {
-    app, state: { users },
-    authenticate(req, res, next) {
-      req.user = users[Number(req.headers.member || 0)];
-      next();
-    },
-    isAdmin: (_req, res) => res.sendStatus(403),
+    app, state: {}, secretKey, authenticate: members.authenticate,
+    isAdmin: createAuthMiddleware(secretKey).isAdmin,
   };
-  registerStoreRoutes(deps, createPrismaGameRepository(db));
+  registerAuthRoutes(deps, members);
+  registerStoreRoutes(deps, createPrismaGameRepository(db), members);
   registerPostgresOrders(deps, db);
+  registerChatRoutes({ ...deps, io: { on() {} }, openaiClient: null }, db);
   const server = app.listen(0, '127.0.0.1');
   await require('node:events').once(server, 'listening');
-  async function request(path, body, status = 200, member = 0) {
+  async function request(path, body, status = 200, member = 0, method = body ? 'POST' : 'GET') {
     const response = await fetch('http://127.0.0.1:' + server.address().port + path, {
-      method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', member: String(member) },
+      method, headers: { 'content-type': 'application/json',
+        ...(tokens[member] ? { authorization: 'Bearer ' + tokens[member] } : {}) },
       body: JSON.stringify(body),
     });
     assert.equal(response.status, status, path);
     return response.json();
   }
   try {
+    await request('/profile', undefined, 401);
+    const username = 'member_' + randomUUID();
+    const email = username + '@example.invalid';
+    const password = randomUUID();
+    const account = { username, email, password };
+    const registered = await request('/register', account, 201);
+    ids.push(registered.user.id);
+    await request('/register', { ...account, username: randomUUID(), email: email.toUpperCase() }, 400);
+    await request('/register', { ...account, username: username.toUpperCase(), email: undefined }, 400);
+    tokens[0] = (await request('/login', account)).token;
+    const demo = await request('/demo-login', {});
+    ids.push(demo.user.id);
+    tokens[1] = demo.token;
+    tokens[2] = require('jsonwebtoken').sign({ id: registered.user.id, username, role: 'admin' }, secretKey);
+    await request('/profile', undefined, 403, 2);
+    await request('/admin/orders', undefined, 403);
+    const updated = await request('/profile', { defaultFullName: 'Fixture', role: 'admin' }, 200, 0, 'PUT');
+    assert.equal(updated.user.role, 'user');
+    assert.equal(updated.user.passwordHash, undefined);
+    assert.equal((await request('/profile')).defaultFullName, 'Fixture');
+    const { resetToken } = await request('/forgot-password', { email: email.toUpperCase() });
+    assert.ok(resetToken);
+    const reset = { resetToken, newPassword: randomUUID() };
+    await request('/confirm-reset-password', reset);
+    await request('/reset-password', reset, 400);
+    await request('/profile', undefined, 403);
+    await request('/login', account, 401);
+    tokens[0] = (await request('/login', { username, password: reset.newPassword })).token;
+    const ask = (message, member = 0, status = 200) =>
+      request('/chat/rag', { message, userId: registered.user.id }, status, member);
+    assert.equal((await ask('我的訂單狀態', 3)).mode, 'order-auth-required');
+    await ask('我的訂單狀態', 2, 403);
+    await request('/wishlist', { id: gameId });
+    const picks = await ask('適合我的推薦');
+    assert.equal(picks.mode, 'personalized-recommendation');
+    assert.equal(picks.sources[0].gameId, gameId);
+    assert.match(picks.reply, /願望清單/);
+    assert.equal((await request('/wishlist'))[0].id, gameId);
+    assert.deepEqual(await request('/wishlist', undefined, 200, 1), []);
+    await request('/wishlist/' + gameId, undefined, 200, 0, 'DELETE');
+    assert.deepEqual(await request('/wishlist'), []);
     assert.ok((await request('/games')).some(g => g.id === gameId));
     assert.equal((await request('/games/' + gameId)).variants[0].stock, 1);
-    const { cart } = await request('/cart', { id: gameId }, 201);
+    const quote = 'Checkout fixture 價格和庫存';
+    assert.equal((await ask(quote, 3)).sources[0].price, '$30.00');
+    assert.equal((await ask(quote)).mode, 'product-detail');
+    assert.deepEqual(await request('/cart'), []);
+    const action = await ask('assistant recommend a game under $30 and checkout');
+    assert.ok(action.agentPlan.steps.some(step => step.id === 'add-cart' && step.status === 'done'));
+    const cart = await request('/cart');
+    assert.equal((await ask('幫我檢查購物車適不適合結帳')).cartReview.itemCount, 1);
+    assert.equal((await ask('幫我檢查購物車適不適合結帳', 1)).cartReview.itemCount, 0);
     const payload = { checkoutKey: cart[0].checkoutKey, fullName: 'Fixture' };
     await request('/checkout', { checkoutKey: randomUUID() }, 409);
     await db.gameVariant.update({ where: { gameId_id: { gameId, id: 'a' } }, data: { priceCents: 3100 } });
+    assert.equal((await ask(quote)).sources[0].price, '$31.00');
     await request('/checkout', payload, 409);
     assert.equal(await stock(), 1);
     assert.equal((await request('/cart')).length, 1);
@@ -50,6 +106,9 @@ async function testHttp(db, ids, gameId, stock) {
     assert.equal(await stock(), 0);
     assert.deepEqual(await request('/cart'), []);
     const path = '/orders/' + a.order.id;
+    assert.match((await ask(quote)).reply, /售完/);
+    assert.equal((await ask('我的訂單狀態')).sources[0].id, a.order.id);
+    assert.deepEqual((await ask('我的訂單狀態', 1)).sources, []);
     assert.equal((await request(path)).customerInfo.fullName, 'Fixture');
     assert.ok((await request('/orders')).some(o => o.id === a.order.id));
     await request(path, undefined, 404, 1);
@@ -57,6 +116,8 @@ async function testHttp(db, ids, gameId, stock) {
     await request(path + '/cancel', {});
     await request(path + '/cancel', {});
     assert.equal((await request(path)).status, 'cancelled');
+    assert.match((await ask('我的訂單狀態')).reply, /取消/);
+    assert.equal((await ask(quote)).sources[0].price, '$30.00');
     assert.equal(await stock(), 1);
     process.stdout.write('PostgreSQL HTTP cart, rollback, checkout replay, ownership and cancellation passed\n');
   } finally {

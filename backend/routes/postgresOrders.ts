@@ -26,16 +26,11 @@ function check(condition: unknown, message = '請重新確認商品版本與數�
   if (!condition) throw new InventoryConflict(message);
 }
 
-export function registerPostgresOrders({ app, authenticate, isAdmin, state }: RouteDeps, db: PrismaClient) {
+export function registerPostgresOrders({ app, authenticate, isAdmin }: RouteDeps, db: PrismaClient) {
   function route(handler: (req: Request, res: Response, id: number) => Promise<unknown>): RequestHandler {
     return async (req, res) => {
       try {
-        const { id, username } = (req as TypedAuthenticatedRequest<unknown>).user;
-        const local = state.users.find(user => user.id === id && user.username === username);
-        const member = await db.user.findUnique({ where: { id }, select: { username: true, passwordHash: true } });
-        if (!local || member?.username !== username || local.password !== member.passwordHash) {
-          return res.status(403).json({ message: '這個帳號目前無法使用購物服務。' });
-        }
+        const { id } = (req as TypedAuthenticatedRequest<unknown>).user;
         await handler(req, res, id);
       } catch (error) {
         if (error instanceof InventoryConflict) return res.status(409).json({ message: error.message });

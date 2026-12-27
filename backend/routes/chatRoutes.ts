@@ -7,6 +7,10 @@ import type { Socket } from 'socket.io';
 import type { RouteDeps } from './types';
 import type { CartItem, Game, GptReplyBody, JwtUser, Order } from '../../types/backend';
 import { persistState } from '../persistence';
+import { loadChatView } from '../prismaChat';
+import { hybridBonus, semanticScores } from '../hybridSearch';
+import { InventoryConflict } from '../inventory';
+import type { PrismaClient } from '@prisma/client';
 import { retrieveRagContext } from '../rag';
 import type { RagSearchResult } from '../rag';
 import { getAiUsageEvents, getAiUsageSummary, recordAiUsage } from '../aiUsageLog';
@@ -229,7 +233,7 @@ function getCartItemUnitPrice(item: CartItem) {
 }
 
 function getGameLowestPrice(game: Game) {
-  const variantPrices = (game.variants || []).map((variant) => toPrice(variant.price)).filter((price) => price > 0);
+  const variantPrices = (game.variants || []).filter(v => v.stock > 0).map(v => toPrice(v.price));
   return variantPrices.length > 0 ? Math.min(...variantPrices) : toPrice(game.price);
 }
 
@@ -379,6 +383,7 @@ function buildPersonalizationProfile(
   }
   if (userId) {
     for (const order of state.orders[userId] || []) {
+      if (order.status !== 'paid') continue;
       for (const item of order.items || []) {
         purchasedIds.add(item.id);
         addGameTerms(item.id);
@@ -517,7 +522,7 @@ function extractProductSearchIntent(message: string): ProductSearchIntent {
   addGroup('開放世界 / 探索', ['open', 'world', 'adventure'], [/open[-\s]?world/i, /開放世界|探索|自由|冒險/]);
   addGroup('劇情取向', ['story', 'legendary', 'experience'], [/story/i, /劇情|故事|沉浸|敘事/]);
   addGroup('輕鬆入門', ['magical', 'experience', 'adventure'], [/新手|入門|放鬆|輕鬆|休閒/]);
-  addGroup('多人 / 合作', ['online', 'multiplayer', 'premium'], [/多人|合作|連線|朋友|online|multiplayer/i]);
+  addGroup('多人 / 合作', ['online', 'multiplayer', '多人', '合作'], [/多人|合作|連線|朋友|online|multiplayer/i]);
   addGroup('恐怖 / 生存', ['horror', 'survival'], [/恐怖|生存|horror|survival/i]);
 
   if (/不要.*恐怖|不想.*恐怖|avoid.*horror|no horror/i.test(message)) {
@@ -612,19 +617,22 @@ function buildSearchReason(game: Game, intent: ProductSearchIntent, profile: Per
   return reasons.slice(0, 3).join('，') || '和你的搜尋條件最接近';
 }
 
-function buildProductSearch(
+export function buildProductSearch(
   state: RouteDeps['state'],
   message: string,
   user: JwtUser | null,
-  clientProfile?: ClientPreferenceProfile
+  clientProfile?: ClientPreferenceProfile,
+  scores?: Map<number, number>
 ): RecommendationResult {
   const intent = extractProductSearchIntent(message);
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
-  const activeGames = state.games.filter((game) => game.isActive !== false);
+  const activeGames = state.games.filter(game => game.isActive !== false && getAvailableStock(game) > 0 &&
+    (intent.budgetMax === null || getGameLowestPrice(game) <= intent.budgetMax) &&
+    (!intent.avoidTerms.length || !/恐怖|horror/i.test(game.name + ' ' + game.description)));
   const ranked = activeGames
     .map((game) => ({
       game,
-      score: scoreGameForSearch(game, intent, profile),
+      score: scoreGameForSearch(game, intent, profile) + hybridBonus(game, message, scores),
     }))
     .sort((a, b) => b.score - a.score || getGameLowestPrice(a.game) - getGameLowestPrice(b.game));
 
@@ -749,11 +757,12 @@ function buildProductDecision(
   state: RouteDeps['state'],
   message: string,
   user: JwtUser | null,
-  clientProfile?: ClientPreferenceProfile
+  clientProfile?: ClientPreferenceProfile,
+  scores?: Map<number, number>
 ): ProductDecisionResult {
   const budget = extractBudget(message);
   const preferences = shoppingPreferences(message);
-  const activeGames = state.games.filter(game => game.isActive !== false &&
+  const activeGames = state.games.filter(game => game.isActive !== false && getAvailableStock(game) > 0 &&
     (budget === null || getGameLowestPrice(game) <= budget) && matchesPreferences(game, preferences));
   const { labels, terms } = extractDecisionTerms(message);
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
@@ -762,6 +771,7 @@ function buildProductDecision(
     .map((game) => ({
       game,
       score: scoreGameForDecision({ game, budget, decisionTerms: terms, profile }) +
+        hybridBonus(game, message, scores) +
         (/新手|入門/.test(message) ? beginnerScore(game) : 0),
     }))
     .sort((a, b) => b.score - a.score || getGameLowestPrice(a.game) - getGameLowestPrice(b.game));
@@ -938,7 +948,7 @@ function addRecommendedGameToCart(
     };
   }
 
-  const selectedVariant = (game.variants || []).find((variant) => Number(variant.stock) > 0);
+  const selectedVariant = game.variants?.find(v => v.stock > 0 && toPrice(v.price) === getGameLowestPrice(game));
   if (Array.isArray(game.variants) && game.variants.length > 0 && !selectedVariant) {
     return {
       id: 'add-cart',
@@ -978,7 +988,6 @@ function addRecommendedGameToCart(
     });
   }
 
-  persistState(state);
   return {
     id: 'add-cart',
     title: '加入購物車',
@@ -1118,7 +1127,6 @@ function buildShoppingAgentPlan(
       const alreadySaved = state.wishlists[user.id].includes(topPick.id);
       if (!alreadySaved) {
         state.wishlists[user.id].push(topPick.id);
-        persistState(state);
       }
       steps.push({
         id: 'save-wishlist',
@@ -1164,9 +1172,10 @@ function buildRecommendation(
   state: RouteDeps['state'],
   message: string,
   user: JwtUser | null,
-  clientProfile?: ClientPreferenceProfile
+  clientProfile?: ClientPreferenceProfile,
+  scores?: Map<number, number>
 ): RecommendationResult {
-  const activeGames = state.games.filter((game) => game.isActive !== false);
+  const activeGames = state.games.filter(game => game.isActive !== false && getAvailableStock(game) > 0);
   const cheapIntent = /(便宜|低價|預算|cheap|price)/i.test(message);
   const stockIntent = /(庫存|現貨|stock)/i.test(message);
   const personalIntent = /(我的|我喜歡|適合我|個人|personal|for me)/i.test(message);
@@ -1175,6 +1184,8 @@ function buildRecommendation(
   const ranked = [...activeGames].sort((a, b) => {
     if (/新手|入門/.test(message) && beginnerScore(a) !== beginnerScore(b)) return beginnerScore(b) - beginnerScore(a);
     const personalDelta = getPersonalizedScore(b, profile) - getPersonalizedScore(a, profile);
+    const delta = hybridBonus(b, message, scores) - hybridBonus(a, message, scores);
+    if (delta && delta + personalDelta !== 0) return delta + personalDelta;
     if ((personalIntent || profile?.hasSignals) && personalDelta !== 0) return personalDelta;
     if (stockIntent) return getAvailableStock(b) - getAvailableStock(a);
     if (cheapIntent) return getGameLowestPrice(a) - getGameLowestPrice(b);
@@ -1363,7 +1374,7 @@ function buildCartReview(cart: CartItem[]): CartReviewResult {
       ? '總價偏高，建議先保留最想玩的 1 到 2 款。'
       : total >= 50
         ? '內容夠完整，結帳前可以再確認是否都會近期玩。'
-        : '總價輕量，適合直接完成這次 demo 結帳流程。';
+        : '總價不高，確認商品版本後就可以結帳。';
   const nextStep =
     total >= 90 && largest
       ? `如果想壓低預算，可以先確認 ${largest.item.name} 是否現在就要買。`
@@ -1533,7 +1544,7 @@ function buildRagDebug(query: string, matches: RagSearchResult[] = []): RagDebug
   };
 }
 
-export function registerChatRoutes({ app, io, state, openaiClient, secretKey, authenticate, isAdmin }: RouteDeps) {
+export function registerChatRoutes({ app, io, state, openaiClient, secretKey, authenticate, isAdmin }: RouteDeps, db?: PrismaClient) {
   const { messages } = state;
 
   io.on('connection', (socket: Socket) => {
@@ -1579,13 +1590,32 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
     });
   });
 
-  app.post('/chat/rag', async (req: TypedRequest<GptReplyBody>, res: Response) => {
-    const message = req.body?.message?.trim();
+  const shared = state;
+  app.post('/chat/rag', (req, res, next) => {
+    if (db && req.headers.authorization) return authenticate(req, res, next);
+    next();
+  }, async (req: TypedRequest<GptReplyBody>, res: Response) => {
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
     if (!message) {
       return res.status(400).json({ error: '請輸入想詢問的內容。' });
     }
 
-    const user = getOptionalUser(req, secretKey);
+    const user = db ? (req as Request & { user?: JwtUser }).user ?? null : getOptionalUser(req, secretKey);
+    const view = db ? await loadChatView(db, user?.id).catch(() => null) : undefined;
+    if (view === null) return res.status(503).json({ error: '暫時無法查詢商城資料，請稍後再試。' });
+    const state = view?.state ?? shared;
+    async function saveActions(steps: ShoppingAgentStep[]) {
+      if (!steps.some(step => step.status === 'done' && ['add-cart', 'save-wishlist'].includes(step.id))) return true;
+      try {
+        if (view) await view.saveActions();
+        else persistState(state);
+        return true;
+      } catch (error) {
+        const conflict = error instanceof InventoryConflict;
+        res.status(conflict ? 409 : 503).json({ error: conflict ? error.message : '暫時無法儲存，請稍後再試。' });
+        return false;
+      }
+    }
     const startedAt = Date.now();
     const originalJson = res.json.bind(res);
     res.json = ((payload: unknown) => {
@@ -1703,13 +1733,14 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       const sources = [createCatalogSource(game, 0)];
       const shoppingContext = { ...previous, focusedId: id };
       if (follow.kind === 'cart') {
-        const variant = game.variants?.find(item => Number(item.stock) > 0);
+        const variant = game.variants?.find(v => v.stock > 0 && toPrice(v.price) === getGameLowestPrice(game));
         if (!variant || previous.prices[gameIds.indexOf(id)] !== sources[0].price ||
             toPrice(variant.price) !== getGameLowestPrice(game) ||
             (budget !== undefined && toPrice(variant.price) > budget)) {
           return clarify('目前可購買的版本或價格有變動，請到商品頁確認後再加入購物車。');
         }
         const step = addRecommendedGameToCart(state, user, game);
+        if (!(await saveActions([step]))) return;
         return res.json({
           mode: 'shopping-agent', reply: step.detail, grounded: true, sources, shoppingContext,
           agentPlan: { goal: message, summary: game.name, steps: [step], nextHref: step.href },
@@ -1728,7 +1759,26 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       const prices = sources.slice(0, 2).map(source => source.price);
       return gameIds.length ? { gameIds, prices, budget: extractBudget(message) ?? undefined, preferences: shoppingPreferences(message) } : undefined;
     };
-    const intent = classifyChatIntent(message, () => findMentionedGames(state.games, message).length >= 2);
+    const mentioned = findMentionedGames(state.games, message);
+    // A title such as "Checkout fixture" is not an instruction to buy.
+    let intentText = message;
+    for (const game of mentioned) {
+      const start = intentText.toLowerCase().indexOf(game.name.toLowerCase());
+      if (start >= 0) intentText = intentText.slice(0, start) + ' ' + intentText.slice(start + game.name.length);
+    }
+    const intent = classifyChatIntent(intentText, () => mentioned.length >= 2);
+    if (db && mentioned.length === 1 && ['service', 'search', 'recommendation'].includes(intent) &&
+        /價格|多少錢|庫存|現貨|有貨|售價|price|stock/i.test(intentText) && !/訂單|退款|付款|配送/.test(intentText)) {
+      const game = mentioned[0];
+      const sources = [createCatalogSource(game, 0)];
+      const available = getAvailableStock(game) > 0;
+      if (!available) delete sources[0].price;
+      return res.json({
+        mode: 'product-detail', grounded: true, sources,
+        reply: game.name + '：' + (available ? describeVariants(game) : '目前已售完。'),
+        shoppingContext: available ? contextFor(sources) : undefined,
+      });
+    }
     if (intent === 'order-care') {
       if (!user) {
         return res.json({
@@ -1806,6 +1856,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
 
     if (intent === 'shopping-agent') {
       const agent = buildShoppingAgentPlan(state, message, user, clientProfile);
+      if (!(await saveActions(agent.agentPlan.steps))) return;
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
         reply: agent.reply,
@@ -1832,8 +1883,10 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       });
     }
 
+    const scores = db && process.env.HYBRID_SEARCH === 'true' && ['search', 'decision', 'recommendation'].includes(intent)
+      ? await semanticScores(db, state.games, message).catch(() => undefined) : undefined;
     if (intent === 'search') {
-      const search = buildProductSearch(state, message, user, clientProfile);
+      const search = buildProductSearch(state, message, user, clientProfile, scores);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation: search });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
@@ -1848,7 +1901,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
     }
 
     if (intent === 'decision') {
-      const decision = buildProductDecision(state, message, user, clientProfile);
+      const decision = buildProductDecision(state, message, user, clientProfile, scores);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation: decision });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
@@ -1863,7 +1916,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
     }
 
     if (intent === 'recommendation') {
-      const recommendation = buildRecommendation(state, message, user, clientProfile);
+      const recommendation = buildRecommendation(state, message, user, clientProfile, scores);
       const polished = await polishRecommendationReply({ openaiClient, message, recommendation });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({

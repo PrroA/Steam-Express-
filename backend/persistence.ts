@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { missingGames } from './popularGames';
 import path from 'path';
 import type { AppState } from '../types/backend';
 import { configureAiUsageStorage } from './aiUsageLog';
@@ -138,6 +139,16 @@ export function hydrateState(state: AppState) {
       upsertStmt.run(key, JSON.stringify(state[key]));
     }
   });
+  if (process.env.STORE_DB !== 'postgres' && process.env.SEED_POPULAR_GAMES !== 'false') {
+    db.transaction(() => {
+      const marker = 'catalog_popular_v1';
+      if (readStmt.get(marker)) return;
+      const additions = missingGames(state.games);
+      upsertStmt.run('games', JSON.stringify([...state.games, ...additions]));
+      upsertStmt.run(marker, 'true');
+      state.games.push(...additions);
+    })();
+  }
 }
 
 export function persistState(state: AppState) {

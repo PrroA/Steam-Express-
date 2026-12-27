@@ -1,5 +1,6 @@
 import { createStateGameRepository } from './gameRepository';
 import { PrismaClient } from '@prisma/client';
+import { createPrismaUserRepository } from './prismaUserRepository';
 import { createPrismaGameRepository } from './prismaGameRepository';
 import { registerPostgresOrders } from './routes/postgresOrders';
 import { persistState } from './persistence';
@@ -10,19 +11,23 @@ import { registerOrderRoutes } from './routes/orderRoutes';
 import { registerChatRoutes } from './routes/chatRoutes';
 
 function registerRoutes(deps: RegisterRoutesDeps) {
-  registerAuthRoutes(deps);
   const mode = process.env.STORE_DB || 'sqlite';
   if (mode === 'postgres') {
     if (!process.env.DATABASE_URL) throw new Error('STORE_DB=postgres requires DATABASE_URL');
     const db = new PrismaClient();
     const catalog = createPrismaGameRepository(db);
-    registerStoreRoutes(deps, catalog);
-    registerPostgresOrders(deps, db);
+    const members = createPrismaUserRepository(db, deps.secretKey);
+    const pg = { ...deps, authenticate: members.authenticate };
+    registerAuthRoutes(pg, members);
+    registerStoreRoutes(pg, catalog, members);
+    registerPostgresOrders(pg, db);
+    registerChatRoutes(pg, db);
   } else if (mode === 'sqlite') {
+    registerAuthRoutes(deps);
     registerStoreRoutes(deps, createStateGameRepository(deps.state.games, () => persistState(deps.state)));
     registerOrderRoutes(deps);
+    registerChatRoutes(deps);
   } else throw new Error('Invalid STORE_DB');
-  registerChatRoutes(deps);
 }
 
 export { registerRoutes };

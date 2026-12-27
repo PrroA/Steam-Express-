@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "db:seed-games": "npm run build:backend && node scripts/catalog-search.js seed",
+    "search:index": "npm run build:backend && node scripts/catalog-search.js index",
+    "search:eval": "npm run build:backend && node scripts/catalog-search.js evaluate",
     "db:generate": "prisma generate",
     "test:pg-checkout": "npm run db:generate && npm run build:backend && node scripts/test-pg-checkout.js",
     "db:check-catalog": "npm run build:backend && node scripts/check-catalog.js",
