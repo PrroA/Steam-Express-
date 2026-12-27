@@ -833,6 +833,19 @@ describe('API integration', () => {
     expect(ragRes.body.sources).toEqual([]);
   });
 
+  test('uses game guides to rank beginner choices and explain the selected title', async () => {
+    const ask = async (message, shoppingContext = undefined) => (await requestJson('/chat/rag', {
+      method: 'POST', body: JSON.stringify({ message, shoppingContext }),
+    })).body;
+    const initial = await ask('推薦 30 美元以下的 RPG');
+    const picks = await ask('有適合新手的嗎？', initial.shoppingContext);
+    expect(picks.sources[0].title).toBe('The Witcher 3');
+    expect(picks.reply).toContain('法印');
+    const detail = await ask('第一款能多人玩嗎？', picks.shoppingContext);
+    expect(detail.reply).toContain('遊玩模式：單人');
+    expect(detail.reply).toContain('建議每次預留');
+  });
+
   test('refines budget and preferences, compares visible games and clears stale selections', async () => {
     let shoppingContext;
     const ask = async (message) => {

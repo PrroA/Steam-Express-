@@ -38,7 +38,7 @@ export function parseFollowUp(message: string) {
   if (/^(?:請)?(?:幫我|我要|我想)?(?:把|將)?(?:加入|放進|加到)購物車(?:吧)?$/.test(rest)) {
     return { kind: 'cart', index } as const;
   }
-  if (ref && /^(?:那)?(?:適合新手|新手適合|好上手|適合入門|怎麼樣|如何|多少錢|還有庫存|有庫存)?(?:嗎|呢)?$/.test(rest)) {
+  if (ref && /^(?:那)?(?:適合新手|新手適合|好上手|適合入門|難不難|難度如何|可以多人玩|能多人玩|支援多人|玩多久|適合誰|怎麼樣|如何|多少錢|還有庫存|有庫存)?(?:嗎|呢)?$/.test(rest)) {
     return { kind: 'detail', index } as const;
   }
   if (/購物車/.test(text) && (ref || /不要|別|不用|先不|不想|不需要|可以|能否|如何|怎麼/.test(text))) return { kind: 'clarify' } as const;

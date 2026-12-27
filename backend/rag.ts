@@ -1,3 +1,4 @@
+import { guideText } from './gameKnowledge';
 import type { AppState } from '../types/backend';
 
 export type RagDocumentType = 'faq' | 'policy' | 'catalog' | 'order';
@@ -139,7 +140,7 @@ export function buildCatalogDocuments(state: AppState): RagDocument[] {
         id: `catalog-game-${game.id}`,
         title: game.name,
         type: 'catalog' as const,
-        content: `${game.name}。商品描述：${game.description || '暫無描述'}。基本價格：${game.price}。版本與庫存：${variantText}`,
+        content: `${game.name}。商品描述：${game.description || '暫無描述'}。${guideText(game)}基本價格：${game.price}。版本與庫存：${variantText}`,
         metadata: {
           gameId: game.id,
           tags: ['商品', '遊戲', '價格', '庫存', game.name, ...(game.variants || []).map((variant) => variant.name)],

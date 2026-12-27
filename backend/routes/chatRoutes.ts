@@ -1,5 +1,6 @@
 import { classifyChatIntent, wantsWishlistAction, wantsCompareAction, wantsCartAction, wantsCheckoutPrepAction } from '../chatIntent';
 import { matchesPreferences, parseFollowUp, readContext, refineShopping, shoppingPreferences } from '../shoppingConversation';
+import { beginnerAdvice, beginnerScore, guideText } from '../gameKnowledge';
 import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
 import type { Socket } from 'socket.io';
@@ -563,6 +564,7 @@ function scoreGameForSearch(game: Game, intent: ProductSearchIntent, profile: Pe
 
   if (stock > 0) score += 8;
   if (intent.onlyInStock && stock <= 0) score -= 80;
+  if (intent.labels.includes('輕鬆入門')) score += beginnerScore(game);
 
   if (intent.budgetMax !== null) {
     if (price <= intent.budgetMax) score += 30 + Math.max(0, intent.budgetMax - price) / 4;
@@ -582,6 +584,7 @@ function scoreGameForSearch(game: Game, intent: ProductSearchIntent, profile: Pe
 }
 
 function buildSearchReason(game: Game, intent: ProductSearchIntent, profile: PersonalizationProfile | null) {
+  if (intent.labels.includes('輕鬆入門')) return beginnerAdvice(game);
   const reasons: string[] = [];
   const price = getGameLowestPrice(game);
   const stock = getAvailableStock(game);
@@ -758,7 +761,8 @@ function buildProductDecision(
   const ranked = activeGames
     .map((game) => ({
       game,
-      score: scoreGameForDecision({ game, budget, decisionTerms: terms, profile }),
+      score: scoreGameForDecision({ game, budget, decisionTerms: terms, profile }) +
+        (/新手|入門/.test(message) ? beginnerScore(game) : 0),
     }))
     .sort((a, b) => b.score - a.score || getGameLowestPrice(a.game) - getGameLowestPrice(b.game));
 
@@ -789,6 +793,7 @@ function buildProductDecision(
 
   const lines = picks.map((game, index) => {
     const reasons = buildDecisionReasons({ game, budget, decisionTerms: terms, profile });
+    if (/新手|入門/.test(message)) reasons.unshift(beginnerAdvice(game));
     return `${index + 1}. ${game.name} - 最低 ${money(getGameLowestPrice(game))}。${reasons.slice(0, 3).join('、')}。`;
   });
 
@@ -811,6 +816,7 @@ function buildProductDecision(
 }
 
 function describeFit(game: Game, message: string, profile: PersonalizationProfile | null) {
+  if (/新手|入門/.test(message)) return beginnerAdvice(game);
   const gameText = `${game.name} ${game.description || ''}`.toLowerCase();
   const hints: string[] = [];
 
@@ -860,6 +866,7 @@ function buildProductComparison(
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
   const ranked = [...mentionedGames].sort(
     (a, b) =>
+      (/新手|入門/.test(message) ? beginnerScore(b) - beginnerScore(a) : 0) ||
       scoreGameForDecision({ game: b, budget, decisionTerms: terms, profile }) -
         scoreGameForDecision({ game: a, budget, decisionTerms: terms, profile }) ||
       getGameLowestPrice(a) - getGameLowestPrice(b)
@@ -1166,6 +1173,7 @@ function buildRecommendation(
   const profile = buildPersonalizationProfile(state, user?.id ?? null, clientProfile);
 
   const ranked = [...activeGames].sort((a, b) => {
+    if (/新手|入門/.test(message) && beginnerScore(a) !== beginnerScore(b)) return beginnerScore(b) - beginnerScore(a);
     const personalDelta = getPersonalizedScore(b, profile) - getPersonalizedScore(a, profile);
     if ((personalIntent || profile?.hasSignals) && personalDelta !== 0) return personalDelta;
     if (stockIntent) return getAvailableStock(b) - getAvailableStock(a);
@@ -1202,6 +1210,7 @@ function buildRecommendation(
     const stock = getAvailableStock(game);
     const stockText = stock > 0 ? `目前可購買庫存約 ${stock} 件` : '目前庫存偏少';
     const reasons = getPersonalizedReasons(game, profile);
+    if (/新手|入門/.test(message)) reasons.unshift(beginnerAdvice(game));
     const reasonText = reasons.length > 0 ? `推薦原因：${reasons.join('、')}。` : '';
     return {
       replyLine: `${index + 1}. ${game.name}，最低 ${money(getGameLowestPrice(game))}，${stockText}。${reasonText}${describeVariants(game)}`,
@@ -1627,7 +1636,7 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
       const reply = sources.length ? [
         '依照你更新的條件（' + conditions + '），可以看看這幾款：',
         ...sources.map((source, i) => (i + 1) + '. ' + source.title + ' ' + source.price),
-        beginner ? '商品介紹沒有標明難度，我先按遊戲類型和描述篩選，建議再看看實際玩法。' : '',
+        ...(beginner ? picks.map(({ game }) => game.name + '：' + beginnerAdvice(game)) : []),
       ].filter(Boolean).join('\n') : '目前沒有符合「' + conditions + '」的遊戲。可以調整預算或換個類型。';
       return res.json({
         mode: 'product-search', grounded: sources.length > 0, sources, reply,
@@ -1707,12 +1716,10 @@ export function registerChatRoutes({ app, io, state, openaiClient, secretKey, au
         });
       }
       const beginner = /新手|入門|上手/.test(message);
-      const advice = /dark fantasy|horror/i.test(game.description || '')
-        ? '題材偏暗黑，喜歡輕鬆氛圍的話可以先看看其他款。' : '建議先看看玩法介紹，再決定是否入手。';
       return res.json({
         mode: 'product-detail', grounded: true, sources, shoppingContext,
         reply: game.name + ' 最低 ' + sources[0].price + '，目前庫存 ' + getAvailableStock(game) + ' 件。' +
-          (beginner ? '商品介紹沒有標明上手難度。' + advice : game.description || ''),
+          (beginner ? beginnerAdvice(game) : guideText(game) || '目前缺少這款遊戲的玩法資料。'),
       });
     }
 
