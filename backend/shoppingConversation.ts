@@ -5,6 +5,7 @@ const preferencePatterns = [
 ];
 
 export function shoppingPreferences(message: string) {
+  message = message.replace(/(?:不喜歡|不要|不想|排除)(?:玩)?恐怖/g, '不要恐怖');
   const terms = preferencePatterns.flatMap(pattern => message.match(pattern)?.[0] ?? []);
   return terms.some(term => /不要|不想/.test(term)) ? terms.filter(term => term !== '恐怖') : terms;
 }

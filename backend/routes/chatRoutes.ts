@@ -20,7 +20,7 @@ import type { Request, Response } from 'express';
 import type { RouteDeps } from './types';
 import type { CartItem, Game, GptReplyBody, JwtUser, Order } from '../../types/backend';
 import { persistState, readAssistantMemory } from '../persistence';
-import { parseMemory, rememberedCriteria } from '../assistantMemory';
+import { detectMemory, parseMemory, proposeMemory, rememberedCriteria, type Memory } from '../assistantMemory';
 import { loadChatView } from '../prismaChat';
 import { semanticScores } from '../hybridSearch';
 import { routeCatalogIntent } from '../semanticRouter';
@@ -893,10 +893,14 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       const start = intentText.toLowerCase().indexOf(game.name.toLowerCase());
       if (start >= 0) intentText = intentText.slice(0, start) + ' ' + intentText.slice(start + game.name.length);
     }
-    const original = classifyChatIntent(intentText, () => mentioned.length >= 2);
+    const classified = classifyChatIntent(intentText, () => mentioned.length >= 2);
+    const candidate = user && user.username !== 'demo_user' && !mentioned.length &&
+      ['service', 'recommendation', 'search', 'decision'].includes(classified)
+      ? detectMemory(message) : null;
+    const original = candidate ? 'recommendation' : classified;
     const tool = await selectCatalogTool(original, message, mentioned.length, openaiClient);
     const toolInfo = tool ? { tool: tool.name, provider: tool.provider } : {};
-    const intent = tool?.name === 'compare_games' ? 'comparison'
+    const intent = candidate ? 'recommendation' : tool?.name === 'compare_games' ? 'comparison'
       : tool?.name === 'search_games' ? 'search'
       : tool?.name === 'recommend_games' ? 'recommendation' : original;
     if (tool?.name === 'show_editions' ||
@@ -1057,12 +1061,15 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
 
     if (intent === 'recommendation') {
       let remembered = '';
+      let memorySuggestion: Memory | null = null;
       if (user && user.username !== 'demo_user') {
         try {
           const saved = db
             ? await db.assistantMemory.findUnique({ where: { userId: user.id } })
             : readAssistantMemory(user.id);
-          remembered = rememberedCriteria(message, parseMemory(saved));
+          const memory = parseMemory(saved);
+          remembered = rememberedCriteria(message, memory);
+          if (candidate) memorySuggestion = proposeMemory(candidate, memory);
         } catch {
           console.warn('Assistant preferences unavailable');
         }
@@ -1076,6 +1083,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
         reply: prefix + (polished?.reply || recommendation.reply),
+        ...(memorySuggestion ? { memorySuggestion } : {}),
         grounded: recommendation.sources.length > 0,
         mode: user || hasClientSignals ? 'personalized-recommendation' : 'product-recommendation',
         provider: polished?.provider,

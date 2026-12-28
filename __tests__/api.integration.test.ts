@@ -43,7 +43,14 @@ describe('API integration', () => {
     const ask = async () => (await requestJson('/chat/rag', {
       headers, method: 'POST', body: JSON.stringify({ message: '推薦一款遊戲' }),
     })).body;
+    const suggest = async () => (await requestJson('/chat/rag', {
+      headers, method: 'POST', body: JSON.stringify({ message: '我平常喜歡開放世界，不喜歡恐怖遊戲，預算大概 30 美元。' }),
+    })).body.memorySuggestion;
+    const proposal = await suggest();
+    expect(proposal).toEqual({ preference: '開放世界、不要恐怖', budget: 30 });
     expect((await requestJson(path, { headers })).body).toBeNull();
+    expect((await save(proposal)).status).toBe(200);
+    expect(await suggest()).toBeUndefined();
     expect((await save({ preference: '任意文字', budget: 1 })).status).toBe(400);
     expect((await save({ preference: '', budget: -1 })).status).toBe(400);
     const memory = { preference: '', budget: 1 };

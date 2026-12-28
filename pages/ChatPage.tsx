@@ -1,6 +1,7 @@
 import { useBrowserSearch } from '../hooks/useBrowserSearch';
 import { useRecommendationFeedback } from '../hooks/useRecommendationFeedback';
 import { FeedbackSelect } from '../components/FeedbackSelect';
+import { parseMemory, type Memory } from '../backend/assistantMemory';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 
@@ -190,6 +191,46 @@ export default function ChatPage() {
     },
   ]);
   const [isReplying, setIsReplying] = useState(false);
+  const [suggestion, setSuggestion] = useState<{ memory: Memory; owner: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    function reset() {
+      setSuggestion(null);
+      setNotice('');
+    }
+    function changed(event: StorageEvent) {
+      if (!event.key || event.key === 'token') reset();
+    }
+    window.addEventListener('storage', changed);
+    window.addEventListener('auth-user-updated', reset);
+    return () => {
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('auth-user-updated', reset);
+    };
+  }, []);
+
+  async function remember() {
+    if (!suggestion || saving) return;
+    const { memory, owner } = suggestion;
+    if (owner !== getAuthHeader().Authorization) return setSuggestion(null);
+    setSaving(true);
+    try {
+      const response = await fetch(getApiBaseUrl() + '/assistant-memory', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: owner },
+        body: JSON.stringify(memory),
+      });
+      if (!response.ok) throw new Error();
+      if (owner !== getAuthHeader().Authorization) return;
+      setSuggestion(null);
+      setNotice('已記住，下次推薦會參考這些偏好。');
+    } catch {
+      if (owner === getAuthHeader().Authorization) setNotice('還沒存好，請再試一次。');
+    } finally {
+      setSaving(false);
+    }
+  }
   const [debugAvailable, setDebugAvailable] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -207,7 +248,9 @@ export default function ChatPage() {
 
   const sendMessage = async (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || isReplying) return;
+    if (!content || isReplying || saving) return;
+    setSuggestion(null);
+    setNotice('');
 
     setInput('');
     setIsReplying(true);
@@ -239,6 +282,8 @@ export default function ChatPage() {
       const data = await response.json();
       if (auth.Authorization !== getAuthHeader().Authorization) return;
       conversation.current = { owner: auth.Authorization, context: data.shoppingContext };
+      const memory = parseMemory(data?.memorySuggestion);
+      if (memory && auth.Authorization) setSuggestion({ memory, owner: auth.Authorization });
       const sources = Array.isArray(data?.sources) ? data.sources.slice(0, 2) : [];
       const comparison = Array.isArray(data?.comparison) ? data.comparison.slice(0, 3) : undefined;
       const cartReview = data?.cartReview && Array.isArray(data.cartReview.items) ? data.cartReview : undefined;
@@ -563,6 +608,16 @@ export default function ChatPage() {
                 </article>
               )}
               {controls.error && <p role="alert">{controls.error}</p>}
+              {suggestion && (
+                <div className="flex flex-wrap items-center gap-3 text-sm text-[#d8e6f3]">
+                  <span>要記住「{[suggestion.memory.preference, suggestion.memory.budget && '預算 $' + suggestion.memory.budget].filter(Boolean).join('、')}」嗎？</span>
+                  <button type="button" disabled={saving} className="rounded bg-[#8bc53f] px-3 py-2 text-black" onClick={remember}>
+                    {saving ? '儲存中…' : '記住'}
+                  </button>
+                  <button type="button" disabled={saving} onClick={() => { setSuggestion(null); setNotice('這次不儲存偏好。'); }}>這次就好</button>
+                </div>
+              )}
+              {notice && <p role="status" className="text-sm text-[#d8e6f3]">{notice}</p>}
               <div ref={messagesEndRef} />
             </div>
 
