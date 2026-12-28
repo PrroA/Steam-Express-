@@ -4,7 +4,6 @@ import type { RagDocument, Retriever } from '../backend/rag';
 
 const mockState: AppState = {
   users: [],
-  messages: [],
   reviews: {},
   carts: {},
   orders: {},

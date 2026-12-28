@@ -10,7 +10,6 @@ export const users: User[] = [
   },
 ];
 
-export const messages: Array<{ user: string; text: string; timestamp: string }> = [];
 export const reviews: Record<string, Review[]> = {};
 export const carts: Record<number, CartItem[]> = {};
 export const orders: Record<number, Order[]> = {};
@@ -105,7 +104,6 @@ export const games: Game[] = [
 
 export default {
   users,
-  messages,
   reviews,
   carts,
   orders,

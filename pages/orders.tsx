@@ -4,7 +4,6 @@ import { useRouter } from 'next/router';
 import { loadStripe } from '@stripe/stripe-js';
 import {
   cancelOrder,
-  reorderOrder,
   refundOrder,
   retryOrderPayment,
 } from '../services/orderService';
@@ -40,7 +39,6 @@ export default function OrdersPage() {
   const successOrderId = typeof router.query.orderId === 'string' ? router.query.orderId : '';
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('ALL');
   const [orderKeyword, setOrderKeyword] = useState('');
-  const [reorderingOrderId, setReorderingOrderId] = useState<string | null>(null);
   const [spotlightOrderId, setSpotlightOrderId] = useState<string | null>(null);
 
   const {
@@ -110,27 +108,6 @@ export default function OrdersPage() {
     [router]
   );
 
-  const handleReorder = useCallback(
-    async (orderId: string) => {
-      const token = localStorage.getItem('token');
-      setReorderingOrderId(orderId);
-      try {
-        const result = await reorderOrder(orderId, token);
-        if (result.skipped?.length) {
-          toast.info(`已加入 ${result.addedCount} 個商品，另有 ${result.skipped.length} 個商品目前無法加入。`);
-        } else {
-          toast.success('已把這筆訂單的商品加入購物車。');
-        }
-        router.push('/cart');
-      } catch {
-        toast.error('暫時無法再次購買，請稍後再試。');
-      } finally {
-        setReorderingOrderId(null);
-      }
-    },
-    [router]
-  );
-
   const filteredOrders = useMemo(() => {
     const keyword = orderKeyword.trim().toLowerCase();
     return orders.filter((order) => {
@@ -169,7 +146,7 @@ export default function OrdersPage() {
       <section className="w-full">
         <h1 className="mt-2 text-3xl font-black text-zinc-100">我的訂單</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          查看訂單狀態、完成付款，或再次購買喜歡的遊戲。
+          查看訂單狀態與付款紀錄。
         </p>
 
         {isPaymentSuccess && <PaymentSuccessBanner successOrderId={successOrderId} />}
@@ -188,13 +165,11 @@ export default function OrdersPage() {
             orders={orders}
             selectedOrder={selectedOrder}
             onSelectOrderById={setSelectedOrderById}
-            onReorder={handleReorder}
             onCancelOrder={handleCancelOrder}
             onRefundOrder={handleRefundOrder}
             onRetryOrder={handleRetryOrder}
             isOperating={operationLoading}
             operatingType={operationType}
-            reorderingOrderId={reorderingOrderId}
           />
 
           <OrderPaymentPanel
@@ -239,8 +214,6 @@ export default function OrdersPage() {
               document.getElementById('order-actions')?.scrollIntoView({ block: 'start' });
             }}
             onViewOrderDetail={handleViewOrderDetail}
-            onReorder={handleReorder}
-            reorderingOrderId={reorderingOrderId}
             focusOrderId={spotlightOrderId}
           />
         ) : (

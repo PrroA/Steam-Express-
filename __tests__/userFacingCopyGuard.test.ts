@@ -20,7 +20,6 @@ const targetFiles = [
   'pages/profile.tsx',
   'pages/register.tsx',
   'pages/ResetPassword.tsx',
-  'pages/transactions.tsx',
   'pages/orders/[orderId].tsx',
   'services/orderService.ts',
 ];

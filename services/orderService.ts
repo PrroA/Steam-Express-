@@ -1,23 +1,9 @@
 import { apiClient, authHeader } from './apiClient';
-import type { CartItem, Order } from '../types/domain';
+import type { Order } from '../types/domain';
 
 export interface PaymentIntentResponse {
   clientSecret: string;
   paymentIntentId?: string;
-}
-
-export interface Transaction {
-  orderId: string;
-  transactionId: string;
-  paidAt: string;
-  total: number;
-}
-
-export interface ReorderResponse {
-  message: string;
-  cart: CartItem[];
-  addedCount: number;
-  skipped: Array<{ id: number; name: string; reason: string }>;
 }
 
 type ServiceError = Error & { code?: string; status?: number };
@@ -148,20 +134,6 @@ export async function retryOrderPayment(
   return response.data;
 }
 
-export async function reorderOrder(
-  orderId: string,
-  token?: string | null
-): Promise<ReorderResponse> {
-  const response = await apiClient.post(
-    `/orders/${orderId}/reorder`,
-    {},
-    {
-      headers: authHeader(token),
-    }
-  );
-  return response.data;
-}
-
 export async function refundOrder(
   orderId: string,
   token?: string | null
@@ -173,12 +145,5 @@ export async function refundOrder(
       headers: authHeader(token),
     }
   );
-  return response.data;
-}
-
-export async function fetchTransactions(token?: string | null): Promise<Transaction[]> {
-  const response = await apiClient.get('/transactions', {
-    headers: authHeader(token),
-  });
   return response.data;
 }

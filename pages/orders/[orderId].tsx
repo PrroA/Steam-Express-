@@ -1,10 +1,9 @@
 import { MemberNav } from '../../components/MemberNav';
 import { useRouter } from 'next/router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { FaCheckCircle, FaClock, FaTimesCircle, FaUndoAlt } from 'react-icons/fa';
-import { toast } from 'react-toastify';
-import { fetchOrderById, reorderOrder } from '../../services/orderService';
+import { fetchOrderById } from '../../services/orderService';
 import type { Order } from '../../types/domain';
 import {
   FULFILLMENT_STATUS,
@@ -57,9 +56,6 @@ export default function OrderDetail() {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [reorderLoading, setReorderLoading] = useState(false);
-  const [flashFromAlert, setFlashFromAlert] = useState(false);
-  const highlightRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const loadOrder = async () => {
@@ -81,41 +77,10 @@ export default function OrderDetail() {
     }
   }, [orderId]);
 
-  useEffect(() => {
-    if (!router.isReady) return;
-    const fromAlert = router.query.fromAlert === '1';
-    if (!fromAlert) return;
-    setFlashFromAlert(true);
-    window.setTimeout(() => {
-      highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-    const timer = window.setTimeout(() => setFlashFromAlert(false), 2200);
-    return () => window.clearTimeout(timer);
-  }, [router.isReady, router.query.fromAlert]);
-
   const totalItems = useMemo(
     () => (order?.items || []).reduce((sum, item) => sum + (item.quantity || 0), 0),
     [order]
   );
-
-  const handleReorder = async () => {
-    if (!order?.id || reorderLoading) return;
-    const token = localStorage.getItem('token');
-    try {
-      setReorderLoading(true);
-      const result = await reorderOrder(order.id, token);
-      if (result.skipped?.length) {
-        toast.info(`已加入 ${result.addedCount} 個商品，另有 ${result.skipped.length} 個商品目前無法加入。`);
-      } else {
-        toast.success('已把這筆訂單的商品加入購物車。');
-      }
-      router.push('/cart');
-    } catch (error) {
-      toast.error('暫時無法再次購買，請稍後再試。');
-    } finally {
-      setReorderLoading(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -161,22 +126,10 @@ export default function OrderDetail() {
             >
               回到商店
             </button>
-            <button
-              onClick={handleReorder}
-              disabled={reorderLoading}
-              className="rounded-md border border-[#8bc53f66] bg-[#233a2a] px-4 py-2 text-sm font-semibold text-[#d6ecb2] transition hover:bg-[#2d4a35] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {reorderLoading ? '加入中...' : '再次購買'}
-            </button>
           </div>
         </div>
 
-        <div
-          ref={highlightRef}
-          className={`steam-panel rounded-lg p-5 transition-all md:p-6 ${
-            flashFromAlert ? 'ring-2 ring-[#66c0f4aa] shadow-[0_0_0_2px_rgba(102,192,244,0.25)]' : ''
-          }`}
-        >
+        <div className="steam-panel rounded-lg p-5 md:p-6">
           <h1 className="text-3xl font-black text-zinc-100">訂單明細</h1>
           <p className="mt-1 text-sm text-zinc-400">訂單編號：{order.id}</p>
 
@@ -340,13 +293,6 @@ export default function OrderDetail() {
               className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-semibold text-zinc-100"
             >
               返回訂單
-            </button>
-            <button
-              onClick={handleReorder}
-              disabled={reorderLoading}
-              className="flex-1 rounded-md border border-[#8bc53f66] bg-[#233a2a] px-3 py-2 text-sm font-semibold text-[#d6ecb2] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {reorderLoading ? '加入中...' : '再次購買'}
             </button>
           </div>
         </div>

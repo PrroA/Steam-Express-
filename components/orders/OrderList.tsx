@@ -22,8 +22,6 @@ interface OrderListProps {
   selectedOrderId?: string;
   onSelectOrder: (order: Order) => void;
   onViewOrderDetail: (orderId: string) => void;
-  onReorder: (orderId: string) => void;
-  reorderingOrderId?: string | null;
   focusOrderId?: string | null;
 }
 
@@ -32,8 +30,6 @@ export function OrderList({
   selectedOrderId,
   onSelectOrder,
   onViewOrderDetail,
-  onReorder,
-  reorderingOrderId,
   focusOrderId,
 }: OrderListProps) {
   if (orders.length === 0) return null;
@@ -108,14 +104,6 @@ export function OrderList({
                   className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-800"
                 >
                   詳細
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onReorder(order.id)}
-                  disabled={Boolean(reorderingOrderId)}
-                  className="rounded-md border border-[#8bc53f66] bg-[#233a2a] px-3 py-2 text-xs font-semibold text-[#d6ecb2] transition hover:bg-[#2d4a35] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {reorderingOrderId === order.id ? '加入中...' : '再次購買'}
                 </button>
               </div>
             </article>

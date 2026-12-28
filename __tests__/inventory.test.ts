@@ -7,7 +7,7 @@ function fixture() {
   const game = { id: 1, name: 'Game', price: '$5', description: '', image: '', variants: [variant], isActive: true };
   const item = { ...game, variantId: variant.id, quantity: 1 };
   const state: AppState = {
-    games: [game], carts: { 1: [item] }, orders: {}, reviews: {}, messages: [], users: [], wishlists: {}, resetTokens: {},
+    games: [game], carts: { 1: [item] }, orders: {}, reviews: {}, users: [], wishlists: {}, resetTokens: {},
   };
   const order: Order = { id: 'a', status: 'pending', date: '', total: 5, items: [item], statusHistory: [] };
   return { state, game, variant, item, order };

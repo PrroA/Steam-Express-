@@ -1,5 +1,4 @@
 import type { Express, RequestHandler } from 'express';
-import type { Server as IOServer } from 'socket.io';
 import type Stripe from 'stripe';
 import type OpenAI from 'openai';
 
@@ -96,7 +95,6 @@ export interface ResetTokenEntry {
 
 export interface AppState {
   users: User[];
-  messages: Array<{ user: string; text: string; timestamp: string }>;
   reviews: Record<string, Review[]>;
   carts: Record<number, CartItem[]>;
   orders: Record<number, Order[]>;
@@ -107,7 +105,6 @@ export interface AppState {
 
 export interface RegisterRoutesDeps {
   app: Express;
-  io: IOServer;
   state: AppState;
   authenticate: RequestHandler;
   isAdmin: RequestHandler;

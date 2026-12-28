@@ -3,7 +3,6 @@ import { matchesPreferences, parseFollowUp, readContext, refineShopping, shoppin
 import { beginnerAdvice, beginnerScore, guideText } from '../gameKnowledge';
 import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
-import type { Socket } from 'socket.io';
 import type { RouteDeps } from './types';
 import type { CartItem, Game, GptReplyBody, JwtUser, Order } from '../../types/backend';
 import { persistState } from '../persistence';
@@ -1544,44 +1543,7 @@ function buildRagDebug(query: string, matches: RagSearchResult[] = []): RagDebug
   };
 }
 
-export function registerChatRoutes({ app, io, state, openaiClient, secretKey, authenticate, isAdmin }: RouteDeps, db?: PrismaClient) {
-  const { messages } = state;
-
-  io.on('connection', (socket: Socket) => {
-    socket.emit('chatHistory', messages);
-
-    socket.on('sendMessage', (message: { user?: string; text: string }) => {
-      const newMessage = {
-        user: message.user || '訪客',
-        text: message.text,
-        timestamp: new Date().toLocaleTimeString(),
-      };
-      messages.push(newMessage);
-      persistState(state);
-      io.emit('receiveMessage', newMessage);
-    });
-  });
-
-  app.post('/gpt-reply', async (req: TypedRequest<GptReplyBody>, res: Response) => {
-    const message = req.body?.message?.trim();
-    if (!message) {
-      return res.status(400).json({ error: '請輸入想詢問的內容。' });
-    }
-
-    const result = await queryAssistant({
-      openaiClient,
-      messages: [
-        { role: 'system', content: buildSystemPrompt(false) },
-        { role: 'user', content: message },
-      ],
-    });
-
-    return res.json({
-      reply: result?.reply || buildCustomerServiceFallbackReply(message, false),
-      provider: result?.provider,
-    });
-  });
-
+export function registerChatRoutes({ app, state, openaiClient, secretKey, authenticate, isAdmin }: RouteDeps, db?: PrismaClient) {
   app.get('/admin/ai-usage', authenticate, isAdmin, (req: Request, res: Response) => {
     const limit = Number(req.query?.limit || 30);
     return res.json({

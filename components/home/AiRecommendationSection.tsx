@@ -6,14 +6,12 @@ interface AiRecommendationSectionProps {
   items: AiRecommendationItem[];
   comparedIds: number[];
   onToggleCompare: (id: number) => void;
-  onQuickView?: (game: Game) => void;
 }
 
 export function AiRecommendationSection({
   items,
   comparedIds,
   onToggleCompare,
-  onQuickView,
 }: AiRecommendationSectionProps) {
   if (!items.length) return null;
 
@@ -30,7 +28,6 @@ export function AiRecommendationSection({
           <div key={`ai-recommend-${item.game.id}`} className="space-y-2">
             <GameCard
               game={item.game}
-              onQuickView={onQuickView}
               onToggleCompare={onToggleCompare}
               isCompared={comparedIds.includes(item.game.id)}
             />

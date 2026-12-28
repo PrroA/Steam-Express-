@@ -1,4 +1,5 @@
 import type { Game } from '../types/domain';
+import { memberStorageKey } from './authToken';
 import { getJourneyEvents } from './journeyTracker';
 
 export type ClientPreferenceProfile = {
@@ -38,7 +39,7 @@ function tokenize(text = '') {
 function readRecentlyViewedIds() {
   if (!isBrowser()) return [];
   try {
-    const raw = localStorage.getItem('recentlyViewedGames');
+    const raw = localStorage.getItem(memberStorageKey('recentlyViewedGames'));
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed

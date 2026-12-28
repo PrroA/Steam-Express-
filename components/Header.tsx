@@ -3,7 +3,6 @@ import { FiMessageCircle, FiSearch } from 'react-icons/fi';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useCallback } from 'react';
-import { AlertBell } from './header/AlertBell';
 import { AuthControls } from './header/AuthControls';
 import { MobileMenuDrawer } from './header/MobileMenuDrawer';
 import { NavItem } from './header/NavItem';
@@ -13,21 +12,12 @@ export function Header() {
   const router = useRouter();
   const {
     isMenuOpen,
-    isAlertOpen,
-    alerts,
-    unreadCount,
     authUser,
     isAdmin,
     isLoggedIn,
     visibleNavItems,
     setIsMenuOpen,
-    setIsAlertOpen,
     setAuthUser,
-    handleOpenAlerts,
-    handleMarkAlertsRead,
-    handleClearAlerts,
-    handleRemoveAlert,
-    handleMarkSingleAlertRead,
   } = useHeaderState(router.asPath);
 
   const handleLogout = useCallback(() => {
@@ -36,11 +26,8 @@ export function Header() {
     window.dispatchEvent(new Event('auth-user-updated'));
     setAuthUser(null);
     setIsMenuOpen(false);
-    setIsAlertOpen(false);
     router.push('/login');
-  }, [router, setAuthUser, setIsMenuOpen, setIsAlertOpen]);
-
-  const handleCloseAlerts = useCallback(() => setIsAlertOpen(false), [setIsAlertOpen]);
+  }, [router, setAuthUser, setIsMenuOpen]);
   const handleToggleMenu = useCallback(() => setIsMenuOpen((prev) => !prev), [setIsMenuOpen]);
   const handleCloseMenu = useCallback(() => setIsMenuOpen(false), [setIsMenuOpen]);
 
@@ -48,13 +35,7 @@ export function Header() {
     <header className="shop-header sticky top-0 z-40">
       <div className="shop-width shop-nav">
         <Link href="/" className="shop-logo"><IoGameController />GOGO</Link>
-        {!isLoggedIn && (
-          <div className="shop-links hidden lg:flex">
-            <Link href="/" aria-current={router.pathname === '/' ? 'page' : undefined}>遊戲商店</Link>
-            <Link href="/compare">遊戲比較</Link>
-            <Link href="/ChatPage"><FiMessageCircle />詢問 AI 客服</Link>
-          </div>
-        )}
+        <Link href="/ChatPage" className="hidden items-center gap-2 lg:flex"><FiMessageCircle />AI 助理</Link>
         <Link href="/#games" className="shop-find" aria-label="搜尋遊戲" title="搜尋遊戲"
           onClick={() => document.getElementById('game-search')?.focus({ preventScroll: true })}>
           <FiSearch />
@@ -66,36 +47,11 @@ export function Header() {
           ))}
           {isAdmin && <NavItem href="/admin" label="管理後台" />}
 
-          <AlertBell
-            unreadCount={unreadCount}
-            isAlertOpen={isAlertOpen}
-            onToggle={handleOpenAlerts}
-            alerts={alerts}
-            onClose={handleCloseAlerts}
-            onMarkRead={handleMarkAlertsRead}
-            onClearAlerts={handleClearAlerts}
-            onRemoveAlert={handleRemoveAlert}
-            onMarkSingleRead={handleMarkSingleAlertRead}
-          />
-
           <AuthControls isLoggedIn={isLoggedIn} authUser={authUser} isAdmin={isAdmin} onLogout={handleLogout} />
         </nav>
 
         <div className="flex items-center gap-2 lg:hidden">
-          <Link href="/ChatPage" aria-label="詢問 AI 客服" className="p-2 text-xl"><FiMessageCircle /></Link>
-          <AlertBell
-            unreadCount={unreadCount}
-            isAlertOpen={isAlertOpen}
-            onToggle={handleOpenAlerts}
-            alerts={alerts}
-            onClose={handleCloseAlerts}
-            onMarkRead={handleMarkAlertsRead}
-            onClearAlerts={handleClearAlerts}
-            onRemoveAlert={handleRemoveAlert}
-            onMarkSingleRead={handleMarkSingleAlertRead}
-            mobile
-          />
-
+          <Link href="/ChatPage" aria-label="AI 助理" className="p-2 text-xl"><FiMessageCircle /></Link>
           <button
             className="rounded-md border border-[#66c0f455] bg-[#1b2b3a] p-2 text-[#d8e6f3]"
             onClick={handleToggleMenu}

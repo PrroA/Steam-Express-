@@ -7,7 +7,7 @@ Steam Practice 是一個以 Steam 商城體驗為主題的全端 demo 專案。�
 ## 技術棧
 
 - Frontend：Next.js Pages Router、React、TypeScript、Tailwind CSS
-- Backend：Express、TypeScript、JWT、Socket.IO
+- Backend：Express、TypeScript、JWT
 - Persistence：SQLite demo persistence
 - Payment：Stripe test mode、Demo 快速付款 fallback
 - AI：OpenAI、Ollama fallback、Browser-side AI POC、local hybrid RAG

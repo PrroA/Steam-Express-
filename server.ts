@@ -8,7 +8,6 @@ import type { JwtUser } from './types/backend';
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
-const { Server } = require('socket.io');
 const Stripe = require('stripe');
 const OpenAI = require('openai');
 const state = require('../backend-build/state');
@@ -32,19 +31,6 @@ function isAllowedOrigin(origin?: string) {
   if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return true;
   return false;
 }
-
-const io = new Server(server, {
-  cors: {
-    origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
-      if (isAllowedOrigin(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
-      }
-    },
-    credentials: true,
-  },
-});
 
 const stripeClient = Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_dummy');
 const secretKey = process.env.SECRET_KEY || 'your_secret_key';
@@ -235,7 +221,6 @@ hydrateState(state);
 
 registerRoutes({
   app,
-  io,
   state,
   authenticate,
   isAdmin,

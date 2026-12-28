@@ -34,6 +34,12 @@ export function isTokenExpired(payload?: TokenPayload | null): boolean {
   return typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now();
 }
 
+export function memberStorageKey(name: string) {
+  const user = parseTokenPayload(localStorage.getItem('token'));
+  if (!user?.id || isTokenExpired(user)) return name + ':guest';
+  return name + ':' + (user.version === undefined ? 'sqlite' : 'postgres') + ':' + user.id;
+}
+
 export function clearStoredAuth(): void {
   localStorage.removeItem('token');
   localStorage.removeItem(PROFILE_USERNAME_KEY);

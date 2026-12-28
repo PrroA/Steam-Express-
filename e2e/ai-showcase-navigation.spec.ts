@@ -11,11 +11,11 @@ test('storefront entry points keep the shopping flow simple', async ({ page }) =
   await expect(page.getByTestId('ai-product-summary')).toBeVisible();
 
   await page.goto('/');
-  await page.getByRole('link', { name: '詢問 AI 客服' }).click();
+  await page.getByRole('link', { name: 'AI 助理' }).click();
   await expect(page).toHaveURL(/\/ChatPage$/);
-  await expect(page.getByText('常用入口')).toBeVisible();
-
-  await page.getByRole('button', { name: '讓客服推薦一款' }).click();
+  await expect(page.getByTestId('chat-quick-prompts')).toBeVisible();
+  await page.getByRole('button', { name: '推薦遊戲' }).click();
+  await expect(page.getByTestId('chat-quick-prompts')).toHaveCount(0);
   await expect(page.getByTestId('chat-message-user').last()).toContainText('推薦一款適合我的遊戲');
 });
 

@@ -1,10 +1,8 @@
 import { useRouter } from 'next/router';
-import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AiProductSummary } from '../../components/game-detail/AiProductSummary';
 import { GameGallery } from '../../components/game-detail/GameGallery';
 import { PurchasePanel } from '../../components/game-detail/PurchasePanel';
-import { PriceTrendChart } from '../../components/game-detail/PriceTrendChart';
 import { ReviewForm } from '../../components/game-detail/ReviewForm';
 import { ReviewList } from '../../components/game-detail/ReviewList';
 import {
@@ -15,8 +13,6 @@ import { useGameDetail } from '../../hooks/useGameDetail';
 
 export default function GameDetail() {
   const router = useRouter();
-  const [flashFromAlert, setFlashFromAlert] = useState(false);
-  const highlightRef = useRef<HTMLDivElement | null>(null);
   const {
     game,
     loading,
@@ -35,18 +31,6 @@ export default function GameDetail() {
     handleAddToCart,
   } = useGameDetail({ id: router.query.id, isReady: router.isReady });
 
-  useEffect(() => {
-    if (!router.isReady) return;
-    const fromAlert = router.query.fromAlert === '1';
-    if (!fromAlert) return;
-    setFlashFromAlert(true);
-    window.setTimeout(() => {
-      highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-    const timer = window.setTimeout(() => setFlashFromAlert(false), 2200);
-    return () => window.clearTimeout(timer);
-  }, [router.isReady, router.query.fromAlert]);
-
   if (loading) {
     return <GameDetailLoadingState />;
   }
@@ -62,12 +46,7 @@ export default function GameDetail() {
           ← 返回商店
         </Link>
 
-        <div
-          ref={highlightRef}
-          className={`scroll-mt-24 transition-all ${
-            flashFromAlert ? 'ring-2 ring-[#66c0f4aa] shadow-[0_0_0_2px_rgba(102,192,244,0.25)]' : ''
-          }`}
-        >
+        <div>
           <div className="detail-layout">
             <GameGallery
               gameName={game.name}
@@ -89,14 +68,6 @@ export default function GameDetail() {
             </div>
             <div className="detail-extras">
             <AiProductSummary game={game} />
-            <details className="shop-disclosure">
-              <summary className="cursor-pointer text-sm font-bold text-[#d8e6f3]">
-                查看價格參考
-              </summary>
-              <div className="mt-4">
-                <PriceTrendChart gameId={game.id} currentPriceText={priceInfo.currentText} />
-              </div>
-            </details>
             </div>
           </div>
         </div>

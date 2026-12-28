@@ -67,6 +67,6 @@ test('main user-facing pages do not expose engineering copy', async ({ page, req
 
   await page.goto('/ChatPage');
   await expect(page.getByTestId('ai-chat-page')).toBeVisible();
-  await expect(page.getByText('常用入口')).toBeVisible();
+  await expect(page.getByTestId('chat-quick-prompts')).toBeVisible();
   await expectUserFacingCopy(page, 'chat');
 });

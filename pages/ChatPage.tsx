@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { FaHeadset, FaPaperPlane } from 'react-icons/fa';
@@ -122,8 +122,9 @@ type ChatMessage = {
   debug?: RagDebug;
 };
 
-const mobileQuickPrompts = [
+const quickPrompts = [
   { label: '推薦遊戲', prompt: '推薦一款適合我的遊戲' },
+  { label: '預算 $30', prompt: '幫我找 30 美元以下的 RPG，並加入比較' },
   { label: '付款方式', prompt: '怎麼付款？' },
   { label: '查詢訂單', prompt: '查詢我的訂單狀態' },
 ];
@@ -144,12 +145,6 @@ function getSourceTypeLabel(type: ChatSource['type']) {
   if (type === 'policy') return '商城規則';
   if (type === 'order') return '你的訂單';
   return '客服說明';
-}
-
-function getAgentStepStatusLabel(status: ShoppingAgentStep['status']) {
-  if (status === 'done') return '完成';
-  if (status === 'blocked') return '需處理';
-  return '建議';
 }
 
 function getAuthHeader() {
@@ -189,17 +184,6 @@ export default function ChatPage() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const conversation = useRef<{ owner?: string; context?: ShoppingContext }>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-
-  const quickPrompts = useMemo(
-    () => [
-      '幫我找 30 美元以下的 RPG，並加入比較',
-      '幫我挑一款適合新手的遊戲並加入願望清單',
-      '推薦一款適合我的遊戲',
-      '怎麼付款？',
-      '查詢我的訂單狀態',
-    ],
-    []
-  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -293,18 +277,14 @@ export default function ChatPage() {
     <main data-testid="ai-chat-page" className="steam-shell min-h-screen px-4 py-5 md:px-6 md:py-6">
       <section className="mx-auto flex w-full max-w-5xl flex-col gap-4 md:gap-5">
         <div>
-          <p className="text-xs font-bold tracking-[0.16em] text-[#8fb8d5]">商城客服</p>
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-black text-[#d8e6f3] sm:text-3xl">
             <FaHeadset className="text-[#66c0f4]" aria-hidden />
-            想找遊戲或查訂單嗎？
+            AI 購物助理
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#9eb4c8]">
-            可以問商品推薦、付款方式、退款規則，也能在登入後查詢自己的訂單狀態。
-          </p>
         </div>
 
-        <div data-testid="chat-mobile-prompts" className="grid grid-cols-3 gap-2 lg:hidden">
-          {mobileQuickPrompts.map((item) => (
+        {messages.length === 1 && <div data-testid="chat-quick-prompts" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {quickPrompts.map((item) => (
             <button
               key={item.label}
               type="button"
@@ -315,9 +295,9 @@ export default function ChatPage() {
               {item.label}
             </button>
           ))}
-        </div>
+        </div>}
 
-        <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
+        <div>
           <section className="steam-panel flex h-[calc(100dvh-260px)] min-h-[500px] max-h-[720px] flex-col rounded-2xl border border-[#66c0f433] lg:h-[680px] lg:min-h-0">
             <div data-testid="chat-message-list" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 md:p-5">
               {messages.map((message) => {
@@ -344,58 +324,13 @@ export default function ChatPage() {
                       )}
                       <p className="whitespace-pre-wrap">{message.text}</p>
 
-                      {!isUser && message.agentPlan && (
-                        <div
-                          data-testid="shopping-agent-plan"
-                          className="mt-3 overflow-hidden rounded-lg border border-[#8bc53f55] bg-[#101d2a]"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#8bc53f33] px-3 py-2">
-                            <p className="text-[11px] font-bold tracking-[0.12em] text-[#b7df9e]">AI 購物助理任務</p>
-                            {message.agentPlan.nextHref && (
-                              <Link
-                                href={message.agentPlan.nextHref}
-                                className="rounded border border-[#8bc53f55] bg-[#18351e] px-2 py-0.5 text-xs font-bold text-[#c9f0b8]"
-                              >
-                                前往下一步
-                              </Link>
-                            )}
-                          </div>
-                          <div className="grid gap-2 p-3 text-xs leading-5 text-[#c5dced]">
-                            <p className="rounded border border-[#8bc53f33] bg-[#122816] p-2 text-[#d6edce]">
-                              {message.agentPlan.summary}
-                            </p>
-                            {message.agentPlan.steps.map((step) => (
-                              <div
-                                key={step.id}
-                                data-testid={`shopping-agent-step-${step.id}`}
-                                className="rounded border border-[#66c0f422] bg-[#132434] p-2"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="font-bold text-[#e3f0fb]">{step.title}</p>
-                                  <span
-                                    className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
-                                      step.status === 'blocked'
-                                        ? 'border-[#ffb15c55] bg-[#3d2817] text-[#ffd8a8]'
-                                        : step.status === 'done'
-                                          ? 'border-[#8bc53f55] bg-[#18351e] text-[#c9f0b8]'
-                                          : 'border-[#66c0f455] bg-[#173149] text-[#c7ebff]'
-                                    }`}
-                                  >
-                                    {getAgentStepStatusLabel(step.status)}
-                                  </span>
-                                </div>
-                                <p className="mt-1 text-[#9eb4c8]">{step.detail}</p>
-                                {step.href && (
-                                  <Link
-                                    href={step.href}
-                                    className="mt-2 inline-flex rounded border border-[#66c0f455] px-2.5 py-1 text-[11px] font-bold text-[#bfe4fb] transition hover:bg-[#1a3044]"
-                                  >
-                                    開啟
-                                  </Link>
-                                )}
-                              </div>
-                            ))}
-                          </div>
+                      {!isUser && message.agentPlan?.nextHref && (
+                        <div data-testid="shopping-agent-plan" className="mt-3">
+                          <Link href={message.agentPlan.nextHref} className="font-bold text-sky-300 hover:underline">
+                            {message.agentPlan.nextHref.startsWith('/compare') ? '查看比較' :
+                              message.agentPlan.nextHref.startsWith('/cart') ? '查看購物車' :
+                              message.agentPlan.nextHref.startsWith('/wishlist') ? '查看願望清單' : '前往下一步'}
+                          </Link>
                         </div>
                       )}
 
@@ -508,7 +443,7 @@ export default function ChatPage() {
                         </div>
                       )}
 
-                      {!isUser && catalogSources.length > 0 && (
+                      {!isUser && !message.comparison?.length && catalogSources.length > 0 && (
                         <div className="mt-3 grid gap-2">
                           {catalogSources.map((source) => (
                             <div key={source.id} className="overflow-hidden rounded-lg border border-[#66c0f433] bg-[#101d2a]">
@@ -549,8 +484,8 @@ export default function ChatPage() {
                       )}
 
                       {!isUser && supportSources.length > 0 && (
-                        <div className="mt-3 rounded-lg border border-[#66c0f433] bg-[#101d2a] p-2">
-                          <p className="text-[11px] font-bold text-[#8faac0]">參考資料</p>
+                        <details className="mt-3 text-xs text-[#8faac0]">
+                          <summary className="cursor-pointer">參考資料</summary>
                           <div className="mt-1 flex flex-wrap gap-1.5">
                             {supportSources.map((source) => (
                               <span
@@ -561,7 +496,7 @@ export default function ChatPage() {
                               </span>
                             ))}
                           </div>
-                        </div>
+                        </details>
                       )}
 
                       {!isUser && debugEnabled && message.debug && (
@@ -626,49 +561,6 @@ export default function ChatPage() {
             </div>
           </section>
 
-          <aside data-testid="chat-sidebar" className="steam-panel hidden h-fit rounded-2xl border border-[#66c0f433] p-4 lg:block">
-            <div className="rounded-lg border border-[#66c0f433] bg-[#101d2a] p-3">
-              <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">常用入口</p>
-              <div className="mt-3 grid gap-2 text-sm text-[#d8e6f3]">
-                <Link
-                  href="/#games"
-                  className="rounded-md border border-[#66c0f433] bg-[#11202f] px-3 py-2 font-semibold transition hover:bg-[#1a3044]"
-                >
-                  回到商品列表
-                </Link>
-                <Link
-                  href="/compare"
-                  className="rounded-md border border-[#66c0f433] bg-[#11202f] px-3 py-2 font-semibold transition hover:bg-[#1a3044]"
-                >
-                  比較已選商品
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => sendMessage('推薦一款適合我的遊戲')}
-                  disabled={isReplying}
-                  className="rounded-md border border-[#66c0f433] bg-[#11202f] px-3 py-2 text-left font-semibold transition hover:bg-[#1a3044] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  讓客服推薦一款
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <p className="text-xs font-bold tracking-[0.14em] text-[#8fb8d5]">快速提問</p>
-              <div className="mt-3 grid gap-2">
-                {quickPrompts.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => sendMessage(prompt)}
-                    disabled={isReplying}
-                    className="rounded-md border border-[#66c0f433] bg-[#11202f] px-3 py-2 text-left text-sm font-semibold text-[#d8e6f3] transition hover:bg-[#1a3044] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </div>
             {debugAvailable && (
               <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#8bc53f55] bg-[#102217] p-3 text-xs text-[#d6edce]">
                 <span>
@@ -683,10 +575,6 @@ export default function ChatPage() {
                 />
               </label>
             )}
-            <p className="mt-4 rounded-lg border border-[#66c0f433] bg-[#101d2a] p-3 text-xs leading-5 text-[#9eb4c8]">
-              訂單狀態只會在你登入後顯示自己的資料。客服助理可以協助整理資訊，但不會替你付款、退款或取消訂單。
-            </p>
-          </aside>
         </div>
       </section>
     </main>

@@ -4,7 +4,6 @@ const { evaluateRagRetrieval } = require('../backend-build/ragEvaluation');
 
 const state = {
   users: stateModule.users,
-  messages: stateModule.messages,
   reviews: stateModule.reviews,
   carts: stateModule.carts,
   orders: stateModule.orders,

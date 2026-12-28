@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { genreNames, tags, offer, type Genre, type PickItem } from '../backend/planner';
-import { parseTokenPayload, isTokenExpired } from '../utils/authToken';
+import { parseTokenPayload, isTokenExpired, memberStorageKey } from '../utils/authToken';
 import { apiClient, authHeader } from '../services/apiClient';
 import { fetchOrders } from '../services/orderService';
 import { fetchCart } from '../services/cartService';
@@ -14,7 +14,7 @@ function identity() {
   const token = localStorage.getItem('token');
   const user = parseTokenPayload(token);
   const id = user?.id && !isTokenExpired(user) ? user.id : null;
-  return { key: 'player:' + (id ?? 'guest'), token: id ? token : null };
+  return { key: memberStorageKey('player'), token: id ? token : null };
 }
 
 function read(key: string): Settings {

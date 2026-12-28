@@ -27,7 +27,7 @@ export async function loadChatView(db: PrismaClient, userId?: number) {
     return { games: rows.map(decode), member };
   }, { isolationLevel: 'RepeatableRead' });
   const state: AppState = {
-    games, users: [], messages: [], reviews: {}, resetTokens: {}, carts: {}, orders: {}, wishlists: {},
+    games, users: [], reviews: {}, resetTokens: {}, carts: {}, orders: {}, wishlists: {},
   };
   if (member) {
     state.wishlists[member.id] = [...member.wishlist];

@@ -13,7 +13,6 @@ type PersistKey = keyof AppState;
 
 const PERSIST_KEYS: PersistKey[] = [
   'users',
-  'messages',
   'reviews',
   'carts',
   'orders',

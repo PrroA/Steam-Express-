@@ -284,59 +284,6 @@ export function registerAuthRoutes(deps: RouteDeps, members?: Members) {
     );
   });
 
-  app.post('/forgot-password-legacy-disabled', async (req: TypedRequest<ForgotPasswordBody>, res: Response) => {
-    const rawInput = String(req.body?.account || req.body?.email || req.body?.username || '').trim();
-    if (!rawInput) {
-      return res.status(400).json({ message: '請輸入帳號或 Email' });
-    }
-
-    const normalizedInput = rawInput.toLowerCase();
-    const user = users.find(
-      (u) =>
-        u.username.toLowerCase() === normalizedInput ||
-        (u.email || '').toLowerCase() === normalizedInput
-    );
-    if (!user) {
-      return res.status(404).json({ message: '找不到對應帳號或 Email' });
-    }
-    const resetToken = crypto.randomBytes(10).toString('hex');
-    resetTokens[resetToken] = {
-      username: user.username,
-      expires: Date.now() + 15 * 60 * 1000,
-    };
-    persistState(state);
-
-    const baseUrl = frontendBaseUrl.replace(/\/$/, '');
-    const resetUrl = `${baseUrl}/ConfirmResetPassword?token=${encodeURIComponent(resetToken)}`;
-    const email = (user.email || '').trim();
-
-    if (!email) {
-      return res.json({
-        message: '此帳號尚未設定 Email，請使用下方重設憑證或先到個人資料補上 Email。',
-        resetToken,
-        resetUrl,
-        emailSent: false,
-      });
-    }
-
-    const sendResult = await sendResetEmail({ username: user.username, toEmail: email, resetUrl });
-    if (sendResult.emailSent) {
-      return res.json({
-        message: `重設密碼信已寄到 ${email}`,
-        emailSent: true,
-        resetUrl,
-        resetToken,
-      });
-    }
-
-    return res.json({
-      message: `${sendResult.reason || '寄信失敗'}，已提供重設連結供手動使用。`,
-      emailSent: false,
-      resetUrl,
-      resetToken,
-    });
-  });
-
   app.post('/reset-password', resetPasswordHandler);
   app.post('/confirm-reset-password', resetPasswordHandler);
 

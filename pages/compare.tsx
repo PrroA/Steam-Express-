@@ -43,15 +43,6 @@ export default function ComparePage() {
   const [comparedIds, setComparedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [onlyShowDiff, setOnlyShowDiff] = useState(false);
-  const [aiSummary, setAiSummary] = useState<{
-    headline: string;
-    bestForBudget: string;
-    bestForAvailability: string;
-    recommendation: string;
-    cautions: string[];
-    source?: string;
-  } | null>(null);
-  const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
   const [browserAiCapability, setBrowserAiCapability] = useState<BrowserAiCapability | null>(null);
   const [comparisonAdvice, setComparisonAdvice] = useState<ComparisonAdvice | null>(null);
   const [comparisonAdviceLoading, setComparisonAdviceLoading] = useState(false);
@@ -137,58 +128,6 @@ export default function ComparePage() {
       setComparisonAdviceLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (comparedGames.length < 2) {
-      setAiSummary(null);
-      return;
-    }
-
-    let canceled = false;
-    const fetchSummary = async () => {
-      try {
-        setAiSummaryLoading(true);
-        const payload = comparedGames.map((game) => ({
-          id: game.id,
-          name: game.name,
-          price: game.price,
-          description: game.description,
-          stock: getStock(game),
-          variantCount: Array.isArray(game.variants) ? game.variants.length : 1,
-        }));
-
-        const response = await fetch('/api/ai-compare-summary', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: payload }),
-        });
-        const data = await response.json();
-        if (canceled) return;
-        if (!response.ok) {
-          setAiSummary(null);
-          return;
-        }
-        setAiSummary({
-          headline: data?.headline || '',
-          bestForBudget: data?.bestForBudget || '',
-          bestForAvailability: data?.bestForAvailability || '',
-          recommendation: data?.recommendation || '',
-          cautions: Array.isArray(data?.cautions) ? data.cautions : [],
-          source: data?.source || 'fallback',
-        });
-      } catch {
-        if (canceled) return;
-        setAiSummary(null);
-      } finally {
-        if (!canceled) setAiSummaryLoading(false);
-      }
-    };
-
-    fetchSummary();
-    return () => {
-      canceled = true;
-    };
-  }, [comparedGames]);
 
   const rows = useMemo(
     () => [
@@ -307,31 +246,6 @@ export default function ComparePage() {
           <div className="rounded-xl border border-[#66c0f466] bg-[#173246] p-3 text-sm text-[#cae6f8]">
             最大庫存：{comparedGames.find((game) => game.id === highestStockId)?.name}
           </div>
-        </div>
-
-        <div className="mb-4 rounded-xl border border-[#8bc53f66] bg-[#1a3324] p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold tracking-[0.14em] text-[#b9e0bd]">AI 比較摘要</p>
-            {aiSummaryLoading && <span className="text-xs text-[#cce9c7]">正在整理...</span>}
-          </div>
-          {aiSummary ? (
-            <div className="mt-2 space-y-2 text-sm text-[#def4c7]">
-              <p className="font-semibold text-[#e7ffd8]">{aiSummary.headline}</p>
-              <p>預算優先：{aiSummary.bestForBudget || '目前沒有明確差異'}</p>
-              <p>庫存優先：{aiSummary.bestForAvailability || '目前沒有明確差異'}</p>
-              <p className="text-[#cde8c8]">{aiSummary.recommendation}</p>
-              {aiSummary.cautions.length > 0 && (
-                <ul className="list-inside list-disc space-y-1 text-xs text-[#c4dfbf]">
-                  {aiSummary.cautions.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              )}
-              <AiSourceBadge source={aiSummary.source} />
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-[#c4dfbf]">尚未生成比較摘要。</p>
-          )}
         </div>
 
         <div className="mb-4 rounded-xl border border-[#66c0f466] bg-[#12283a] p-4">

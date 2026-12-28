@@ -1,16 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ChartData } from 'chart.js';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   createPaymentIntent,
   fetchOrders as fetchOrdersApi,
 } from '../services/orderService';
 import type { Order } from '../types/domain';
-import { upsertOrderStatusAlertsFromOrders } from '../utils/wishlistAlerts';
-import { ORDER_STATUS, getOrderStatusLabel } from '../utils/orderStatus';
+import { ORDER_STATUS } from '../utils/orderStatus';
 
 type OrderActionResult = { message: string; order: Order };
-type OrderStatusChartData = ChartData<'pie', number[], string>;
 type OrderActionRunner = (
   orderId: string,
   token?: string | null
@@ -39,7 +36,6 @@ export function useOrdersPage() {
       const token = localStorage.getItem('token');
       const data = await fetchOrdersApi(token);
       setOrders(data);
-      upsertOrderStatusAlertsFromOrders(data);
 
       const preferredOrder =
         (preferredOrderId && data.find((order) => order.id === preferredOrderId)) || null;
@@ -135,48 +131,6 @@ export function useOrdersPage() {
     [loadOrders]
   );
 
-  const chartData = useMemo<OrderStatusChartData>(() => {
-    const paidOrders = orders.filter((order) => order.status === ORDER_STATUS.PAID).length;
-    const unpaidOrders = orders.filter((order) => order.status === ORDER_STATUS.PENDING).length;
-    const failedOrders = orders.filter((order) => order.status === ORDER_STATUS.PAYMENT_FAILED).length;
-    const closedOrders = orders.filter((order) =>
-      ([ORDER_STATUS.CANCELLED, ORDER_STATUS.REFUNDED] as Array<Order['status']>).includes(
-        order.status
-      )
-    ).length;
-
-    return {
-      labels: [
-        getOrderStatusLabel(ORDER_STATUS.PAID),
-        getOrderStatusLabel(ORDER_STATUS.PENDING),
-        getOrderStatusLabel(ORDER_STATUS.PAYMENT_FAILED),
-        '已關閉(取消/退款)',
-      ],
-      datasets: [
-        {
-          data: [paidOrders, unpaidOrders, failedOrders, closedOrders],
-          backgroundColor: ['#8bc53f', '#ffcf5a', '#ff7a7a', '#7f8ea3'],
-          hoverBackgroundColor: ['#77af31', '#e7b443', '#eb6666', '#6e7d91'],
-          borderWidth: 0,
-        },
-      ],
-    };
-  }, [orders]);
-
-  const stats = useMemo(() => {
-    const paid = orders.filter((order) => order.status === ORDER_STATUS.PAID);
-    const unpaid = orders.filter((order) => order.status === ORDER_STATUS.PENDING);
-    const failed = orders.filter((order) => order.status === ORDER_STATUS.PAYMENT_FAILED);
-
-    return {
-      totalOrders: orders.length,
-      paidCount: paid.length,
-      unpaidCount: unpaid.length,
-      failedCount: failed.length,
-      paidRevenue: paid.reduce((sum, order) => sum + (order.total || 0), 0),
-    };
-  }, [orders]);
-
   return {
     orders,
     selectedOrder,
@@ -186,8 +140,6 @@ export function useOrdersPage() {
     operationLoading,
     operationType,
     paymentIntentError,
-    chartData,
-    stats,
     loadOrders,
     setSelectedOrder,
     setSelectedOrderById,

@@ -10,7 +10,6 @@ import {
 
 const mockState: AppState = {
   users: [],
-  messages: [],
   reviews: {},
   carts: {},
   orders: {},

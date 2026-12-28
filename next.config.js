@@ -54,6 +54,9 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  async redirects() {
+    return [{ source: '/transactions', destination: '/orders', permanent: false }];
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'shared.fastly.steamstatic.com', pathname: '/store_item_assets/steam/apps/**' },

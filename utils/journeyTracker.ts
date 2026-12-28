@@ -1,3 +1,5 @@
+import { memberStorageKey } from './authToken';
+
 export type JourneyEventType =
   | 'view_game'
   | 'add_wishlist'
@@ -29,7 +31,7 @@ function isBrowser() {
 function readEvents(): JourneyEvent[] {
   if (!isBrowser()) return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(memberStorageKey(STORAGE_KEY));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch (error) {
@@ -39,7 +41,7 @@ function readEvents(): JourneyEvent[] {
 
 function writeEvents(events: JourneyEvent[]) {
   if (!isBrowser()) return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+  localStorage.setItem(memberStorageKey(STORAGE_KEY), JSON.stringify(events));
   window.dispatchEvent(new CustomEvent('journey-events-updated', { detail: { events } }));
 }
 

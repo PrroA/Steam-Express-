@@ -11,6 +11,7 @@ import {
 import type { Game, Review } from '../types/domain';
 import type { GalleryShot } from '../components/game-detail/GameGallery';
 import type { PriceInfo } from '../components/game-detail/PurchasePanel';
+import { memberStorageKey } from '../utils/authToken';
 import { trackJourneyEvent } from '../utils/journeyTracker';
 
 interface UseGameDetailParams {
@@ -110,7 +111,7 @@ export function useGameDetail({ id, isReady }: UseGameDetailParams): UseGameDeta
     if (!game) return;
     try {
       rememberView(game.id);
-      const key = 'recentlyViewedGames';
+      const key = memberStorageKey('recentlyViewedGames');
       const raw = localStorage.getItem(key);
       const parsed = raw ? JSON.parse(raw) : [];
       const nextList = [

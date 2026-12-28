@@ -37,9 +37,7 @@ test('AI demo flow exposes chat, product advice, and comparison advice', async (
   await page.getByTestId('chat-input').fill('assistant recommend an RPG under $30 and add to compare');
   await page.getByTestId('chat-send').click();
   await expect(page.getByTestId('shopping-agent-plan').last()).toBeVisible();
-  await expect(page.getByTestId('shopping-agent-step-understand-goal').last()).toBeVisible();
-  await expect(page.getByTestId('shopping-agent-step-rank-products').last()).toBeVisible();
-  await expect(page.getByTestId('shopping-agent-step-open-compare').last()).toBeVisible();
+  await expect(page.getByTestId('shopping-agent-plan').last().getByRole('link', { name: '查看比較' })).toBeVisible();
   await expect(page.getByTestId('shopping-agent-plan').last().getByRole('link').first()).toHaveAttribute(
     'href',
     /\/compare\?ids=/

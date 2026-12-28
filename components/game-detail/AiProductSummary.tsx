@@ -200,7 +200,7 @@ export function AiProductSummary({ game }: AiProductSummaryProps) {
                   <p className="mt-2 text-zinc-200">{buyingAdvice.summary}</p>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-2">
                   <SummaryList title="推薦理由" items={buyingAdvice.reasons} />
                   <SummaryList title="先注意" items={buyingAdvice.concerns} />
                 </div>
@@ -214,16 +214,10 @@ export function AiProductSummary({ game }: AiProductSummaryProps) {
                   </div>
                 </details>
 
-                <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-md border border-zinc-700 bg-zinc-900 p-3">
                     <p className="text-xs font-bold text-yellow-300">建議版本</p>
                     <p className="mt-2 text-zinc-200">{buyingAdvice.bestEdition}</p>
                   </div>
-                  <div className="rounded-md border border-zinc-700 bg-zinc-900 p-3">
-                    <p className="text-xs font-bold text-yellow-300">下一步</p>
-                    <p className="mt-2 text-zinc-200">{buyingAdvice.nextAction}</p>
-                  </div>
-                </div>
               </div>
             )}
           </div>

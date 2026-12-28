@@ -20,22 +20,18 @@ export function AuthControls({ isLoggedIn, authUser, isAdmin, onLogout }) {
           {authUser?.username || '會員'}
           {isAdmin ? <span className="ml-1 text-xs font-medium text-[#8fb8d5]">管理員</span> : null}
         </Link>
-        <div className="invisible absolute right-0 top-[110%] z-50 w-44 rounded-lg border border-[#66c0f433] bg-[#142636] p-2 opacity-0 shadow-2xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+        <div className="invisible absolute right-0 top-full z-50 w-44 rounded-lg border border-[#66c0f433] bg-[#142636] p-2 opacity-0 shadow-2xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
           <Link href="/profile" className="block rounded-md px-3 py-2 text-sm text-[#d8e6f3] hover:bg-[#1a3044]">
             會員資料
           </Link>
           <Link href="/wishlist" className="block rounded-md px-3 py-2 text-sm text-[#d8e6f3] hover:bg-[#1a3044]">
             願望清單
           </Link>
+          <button type="button" onClick={onLogout} className="w-full rounded-md px-3 py-2 text-left text-sm text-red-200 hover:bg-[#1a3044]">
+            登出
+          </button>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onLogout}
-        className="rounded-md border border-[#ff9f9f55] bg-[#4a202a] px-4 py-2 text-sm font-semibold text-[#ffd6d6] transition hover:bg-[#66303c]"
-      >
-        登出
-      </button>
     </div>
   );
 }

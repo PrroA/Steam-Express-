@@ -3,7 +3,6 @@ import { buildCatalogDocuments, LocalHybridRetriever, retrieveRagContext } from 
 
 const mockState: AppState = {
   users: [],
-  messages: [],
   reviews: {},
   carts: {},
   orders: {},

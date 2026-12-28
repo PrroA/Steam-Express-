@@ -13,5 +13,6 @@ test('user can login and see current account in header', async ({ page, request 
 
   await expect(page).toHaveURL(/\/(cart|wishlist|orders|transactions|admin|$)/);
   await expect(page.getByRole('link', { name: account.username })).toBeVisible();
+  await page.getByTitle('會員資料').hover();
   await expect(page.getByRole('button', { name: '登出' })).toBeVisible();
 });

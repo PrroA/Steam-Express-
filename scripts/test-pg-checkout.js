@@ -27,7 +27,7 @@ async function testHttp(db, ids, gameId, stock) {
   registerAuthRoutes(deps, members);
   registerStoreRoutes(deps, createPrismaGameRepository(db), members);
   registerPostgresOrders(deps, db);
-  registerChatRoutes({ ...deps, io: { on() {} }, openaiClient: null }, db);
+  registerChatRoutes({ ...deps, openaiClient: null }, db);
   const server = app.listen(0, '127.0.0.1');
   await require('node:events').once(server, 'listening');
   async function request(path, body, status = 200, member = 0, method = body ? 'POST' : 'GET') {
