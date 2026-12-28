@@ -18,7 +18,7 @@
     "db:import": "node scripts/import-sqlite.js",
     "predev": "npm run build:backend && npm run build:server",
     "dev": "node scripts/dev.js",
-    "prebuild": "if [ \"$VERCEL\" != \"1\" ]; then npm run build:backend && npm run build:server; fi",
+    "prebuild": "if [ \"$VERCEL\" != \"1\" ]; then npm run db:generate && npm run build:backend && npm run build:server; fi",
     "build": "next build",
     "prestart": "npm run build:backend && npm run build:server",
     "start": "next start",
