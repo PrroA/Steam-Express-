@@ -13,6 +13,7 @@ enum Role {
 }
 
 model User {
+  assistantMemory      AssistantMemory?
   sessionVersion       Int       @default(0) @map("session_version")
   resetDigest          String?   @unique @map("reset_digest")
   resetExpires         DateTime? @map("reset_expires") @db.Timestamptz(3)
@@ -34,6 +35,14 @@ model User {
   defaultPaymentMethod String?   @map("default_payment_method")
 
   @@map("users")
+}
+
+model AssistantMemory {
+  userId Int @id @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preference String
+  budget Int?
+  @@map("assistant_memory")
 }
 
 enum FeedbackChoice {

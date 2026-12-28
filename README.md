@@ -4,6 +4,12 @@ Steam Practice 是一個以 Steam 商城體驗為主題的全端 demo 專案。�
 
 這個專案的定位不是正式上線商城，而是能在面試或作品集展示中，清楚說明「前端互動、後端 API、付款流程、資料持久化、AI 輔助購物」如何串在一起。
 
+### AI 推薦偏好
+
+登入個人帳號，在「我的遊戲偏好 → AI 推薦偏好」主動儲存類型與美元預算。下次問「推薦一款遊戲」會沿用設定，當次指定的類型或預算優先。可說「忽略偏好」暫時跳過，或在原處清除。此功能只儲存選定條件，不從對話自動擷取記憶。首頁本機偏好仍獨立。
+
+SQLite 使用既有 app_state；持久保存需掛載持久磁碟。PostgreSQL 請先執行 `npm run db:deploy` 建立 assistant_memory 表，再啟動新版服務。
+
 ## 技術棧
 
 - Frontend：Next.js Pages Router、React、TypeScript、Tailwind CSS

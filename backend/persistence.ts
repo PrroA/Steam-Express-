@@ -61,6 +61,17 @@ db.exec(`
 `);
 
 const readStmt = db.prepare('SELECT value FROM app_state WHERE key = ?');
+const clearMemory = db.prepare('DELETE FROM app_state WHERE key = ?');
+
+export function readAssistantMemory(id: number) {
+  const row = readStmt.get('assistant:' + id) as { value: string } | undefined;
+  return row ? JSON.parse(row.value) : null;
+}
+
+export function writeAssistantMemory(id: number, value: import('./assistantMemory').Memory | null) {
+  if (value) upsertStmt.run('assistant:' + id, JSON.stringify(value));
+  else clearMemory.run('assistant:' + id);
+}
 const upsertStmt = db.prepare(`
   INSERT INTO app_state (key, value)
   VALUES (?, ?)

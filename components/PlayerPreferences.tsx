@@ -1,3 +1,4 @@
+import { AssistantMemory } from './AssistantMemory';
 import { FeedbackSelect } from './FeedbackSelect';
 import { useEffect, useState } from 'react';
 import { genreNames } from '../backend/planner';
@@ -8,7 +9,7 @@ import type { Game } from '../types/domain';
 export function PlayerPreferences() {
   const [games, setGames] = useState<Game[]>([]);
   const [failed, setFailed] = useState(false);
-  const { controls, interests, settings, save, warning, member } = usePlayer(games);
+  const { controls, interests, settings, save, warning, member, accountKey } = usePlayer(games);
   useEffect(() => {
     fetchGames()
       .then(setGames)
@@ -30,7 +31,7 @@ export function PlayerPreferences() {
         </label>
       </div>
       <p className="my-3 text-sm text-zinc-400">
-        偏好與近期瀏覽只存於這台裝置。開啟時也參考願望清單、購物車與已付款訂單。
+        首頁偏好與近期瀏覽只存於這台裝置。開啟時也參考願望清單、購物車與已付款訂單。
       </p>
       {enabled && (
         <>
@@ -86,6 +87,7 @@ export function PlayerPreferences() {
           })}
         </details>
       )}
+      <AssistantMemory key={accountKey} />
       <p role="status">{warning}</p>
     </section>
   );

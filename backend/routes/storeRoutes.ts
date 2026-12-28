@@ -5,7 +5,8 @@ import path from 'path';
 import express from 'express';
 import type { Request, Response } from 'express';
 import type { RouteDeps } from './types';
-import { persistState } from '../persistence';
+import { persistState, readAssistantMemory, writeAssistantMemory } from '../persistence';
+import { parseMemory } from '../assistantMemory';
 import type {
   AddGameBody,
   AddWishlistBody,
@@ -298,6 +299,34 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
       }
     )
   );
+
+  app.use('/assistant-memory', authenticate, (req, res, next) => {
+    if ((req as TypedAuthRequest).user.username === 'demo_user')
+      return res.status(403).json({ message: '請使用個人帳號儲存偏好。' });
+    next();
+  });
+
+  app.get('/assistant-memory', handle(async (req: TypedAuthRequest, res) => {
+    const id = req.user.id;
+    res.set('Cache-Control', 'no-store');
+    return res.json(members ? await members.readMemory(id) : readAssistantMemory(id));
+  }));
+
+  app.put('/assistant-memory', handle(async (req: TypedAuthRequest, res) => {
+    const id = req.user.id;
+    const memory = parseMemory(req.body);
+    if (!memory) return res.status(400).json({ message: '請確認類型或預算。' });
+    if (members) await members.writeMemory(id, memory);
+    else writeAssistantMemory(id, memory);
+    return res.json(memory);
+  }));
+
+  app.delete('/assistant-memory', handle(async (req: TypedAuthRequest, res) => {
+    const id = req.user.id;
+    if (members) await members.writeMemory(id, null);
+    else writeAssistantMemory(id, null);
+    return res.sendStatus(204);
+  }));
 
   app.get('/recommendation-feedback', authenticate, handle(async (req: TypedAuthRequest, res) => {
     const id = req.user.id;

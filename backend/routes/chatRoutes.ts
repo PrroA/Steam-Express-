@@ -19,7 +19,8 @@ import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
 import type { RouteDeps } from './types';
 import type { CartItem, Game, GptReplyBody, JwtUser, Order } from '../../types/backend';
-import { persistState } from '../persistence';
+import { persistState, readAssistantMemory } from '../persistence';
+import { parseMemory, rememberedCriteria } from '../assistantMemory';
 import { loadChatView } from '../prismaChat';
 import { semanticScores } from '../hybridSearch';
 import { routeCatalogIntent } from '../semanticRouter';
@@ -880,10 +881,10 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       });
     }
 
-    const contextFor = (sources: ChatSource[]) => {
+    const contextFor = (sources: ChatSource[], criteria = message) => {
       const gameIds = sources.slice(0, 2).flatMap(source => source.gameId ?? []);
       const prices = sources.slice(0, 2).map(source => source.price);
-      return gameIds.length ? { gameIds, prices, budget: extractBudget(message) ?? undefined, preferences: shoppingPreferences(message) } : undefined;
+      return gameIds.length ? { gameIds, prices, budget: extractBudget(criteria) ?? undefined, preferences: shoppingPreferences(criteria) } : undefined;
     };
     const mentioned = findMentionedGames(state.games, message);
     // A title such as "Checkout fixture" is not an instruction to buy.
@@ -1055,10 +1056,23 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     }
 
     if (intent === 'recommendation') {
-      const recommendation = buildRecommendation(state, message, user, clientProfile, scores);
+      let remembered = '';
+      if (user && user.username !== 'demo_user') {
+        try {
+          const saved = db
+            ? await db.assistantMemory.findUnique({ where: { userId: user.id } })
+            : readAssistantMemory(user.id);
+          remembered = rememberedCriteria(message, parseMemory(saved));
+        } catch {
+          console.warn('Assistant preferences unavailable');
+        }
+      }
+      const criteria = remembered ? message + ' ' + remembered : message;
+      const recommendation = buildRecommendation(state, criteria, user, clientProfile, scores);
       const polished = tool ? null : await polishRecommendationReply({ openaiClient, message, recommendation });
       const library = wantsLibraryRecommendations(message);
-      const prefix = library ? describeLibrary(state, user) + '\n' : '';
+      const prefix = (library ? describeLibrary(state, user) + '\n' : '') +
+        (remembered ? '已套用你的偏好：' + remembered + '。\n' : '');
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
         reply: prefix + (polished?.reply || recommendation.reply),
@@ -1067,7 +1081,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
         provider: polished?.provider,
         ...toolInfo,
         sources: recommendation.sources,
-        shoppingContext: contextFor(recommendation.sources),
+        shoppingContext: contextFor(recommendation.sources, criteria),
         ...(debugEnabled ? { debug: buildRagDebug(message, debugMatches) } : {}),
       });
     }

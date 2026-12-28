@@ -28,6 +28,38 @@ describe('API integration', () => {
     return { status: res.status, body: payload };
   };
 
+  test('assistant memory is opt-in, private, applied to recommendations and removable', async () => {
+    const path = '/assistant-memory';
+    expect((await requestJson(path)).status).toBe(401);
+    const register = async suffix => {
+      const body = JSON.stringify({ username: 'mem_' + suffix + Date.now(), password: 'Password1!' });
+      await requestJson('/register', { method: 'POST', body });
+      const login = await requestJson('/login', { method: 'POST', body });
+      return { Authorization: 'Bearer ' + login.body.token };
+    };
+    const headers = await register('a');
+    const other = await register('b');
+    const save = value => requestJson(path, { headers, method: 'PUT', body: JSON.stringify(value) });
+    const ask = async () => (await requestJson('/chat/rag', {
+      headers, method: 'POST', body: JSON.stringify({ message: '推薦一款遊戲' }),
+    })).body;
+    expect((await requestJson(path, { headers })).body).toBeNull();
+    expect((await save({ preference: '任意文字', budget: 1 })).status).toBe(400);
+    expect((await save({ preference: '', budget: -1 })).status).toBe(400);
+    const memory = { preference: '', budget: 1 };
+    expect((await save(memory)).status).toBe(200);
+    expect((await requestJson(path, { headers })).body).toEqual(memory);
+    expect((await requestJson(path, { headers: other })).body).toBeNull();
+    const result = await ask();
+    expect(result.reply).toContain('預算 $1');
+    expect(result.sources).toHaveLength(0);
+    expect((await save({ preference: 'RPG', budget: 100 })).status).toBe(200);
+    expect((await ask()).shoppingContext.preferences).toContain('RPG');
+    expect((await requestJson(path, { headers, method: 'DELETE' })).status).toBe(204);
+    expect((await requestJson(path, { headers })).body).toBeNull();
+    expect((await ask()).reply).not.toContain('已套用你的偏好');
+  });
+
   test('recommendation quality: feedback is private, changes ranking and can be undone', async () => {
     const path = '/recommendation-feedback';
     expect((await requestJson(path)).status).toBe(401);

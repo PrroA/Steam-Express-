@@ -79,6 +79,13 @@ export function createPrismaUserRepository(db: PrismaClient, secret: string) {
       });
       return result.count === 1;
     },
+    async readMemory(userId: number) {
+      return db.assistantMemory.findUnique({ where: { userId }, select: { preference: true, budget: true } });
+    },
+    async writeMemory(userId: number, value: import('./assistantMemory').Memory | null) {
+      if (!value) return db.assistantMemory.deleteMany({ where: { userId } });
+      return db.assistantMemory.upsert({ where: { userId }, update: value, create: { userId, ...value } });
+    },
     async readFeedback(userId: number) {
       return feedbackByGame(await db.recommendationFeedback.findMany({
         where: { userId }, select: { gameId: true, choice: true },
