@@ -127,6 +127,7 @@ export function useOrdersPage() {
       if (!confirmed) {
         toast.info('付款已送出，訂單狀態同步中，請稍後重新整理確認。');
       }
+      return confirmed;
     },
     [loadOrders]
   );

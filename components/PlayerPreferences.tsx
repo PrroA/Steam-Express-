@@ -1,3 +1,4 @@
+import { FeedbackSelect } from './FeedbackSelect';
 import { useEffect, useState } from 'react';
 import { genreNames } from '../backend/planner';
 import { usePlayer } from '../hooks/usePlayer';
@@ -7,7 +8,7 @@ import type { Game } from '../types/domain';
 export function PlayerPreferences() {
   const [games, setGames] = useState<Game[]>([]);
   const [failed, setFailed] = useState(false);
-  const { interests, settings, save, warning, member } = usePlayer(games);
+  const { controls, interests, settings, save, warning, member } = usePlayer(games);
   useEffect(() => {
     fetchGames()
       .then(setGames)
@@ -70,6 +71,21 @@ export function PlayerPreferences() {
       >
         清除本機推薦偏好與瀏覽紀錄
       </button>
+      {Object.keys(controls.feedback).length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer">管理推薦回饋（{Object.keys(controls.feedback).length}）</summary>
+          {Object.keys(controls.feedback).map(key => {
+            const id = Number(key);
+            const name = games.find(game => game.id === id)?.name || '遊戲 #' + key;
+            return (
+              <div className="flex items-center justify-between gap-2 py-1" key={key}>
+                {name}
+                <FeedbackSelect gameId={id} name={name} controls={controls} />
+              </div>
+            );
+          })}
+        </details>
+      )}
       <p role="status">{warning}</p>
     </section>
   );

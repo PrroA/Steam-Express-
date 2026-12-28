@@ -74,8 +74,8 @@ test('mobile checkout keeps the primary action with the current step', async ({ 
   await expect(page.getByRole('button', { name: '開啟客服入口' })).toHaveCount(0);
 
   await page.getByTestId('checkout-next-payment-mobile').click();
-  await expect(page.getByTestId('checkout-full-name')).toBeVisible();
-  await expect(page.getByTestId('checkout-next-review-mobile')).toBeVisible();
+  await expect(page.getByTestId('checkout-email')).toBeVisible();
+  await expect(page.getByTestId('checkout-submit-mobile')).toBeVisible();
 
   const hasHorizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth

@@ -13,7 +13,7 @@ const mockState: AppState = {
   reviews: {},
   carts: {},
   orders: {},
-  wishlists: {},
+  wishlists: {}, feedback: {},
   resetTokens: {},
   games: [
     {

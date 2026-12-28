@@ -18,6 +18,7 @@ model User {
   resetExpires         DateTime? @map("reset_expires") @db.Timestamptz(3)
   isDemo               Boolean   @default(false) @map("is_demo")
   wishlist             Int[]     @default([])
+  feedback             RecommendationFeedback[]
   cart                 Json      @default("[]")
   cartKey              String?   @map("cart_key")
   orders               Order[]
@@ -35,7 +36,25 @@ model User {
   @@map("users")
 }
 
+enum FeedbackChoice {
+  like
+  less
+  hide
+}
+
+model RecommendationFeedback {
+  userId Int            @map("user_id")
+  gameId Int            @map("game_id")
+  choice FeedbackChoice
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game   Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameId])
+  @@map("recommendation_feedback")
+}
+
 model Game {
+  feedback    RecommendationFeedback[]
   id          Int           @id @default(autoincrement())
   name        String
   description String?

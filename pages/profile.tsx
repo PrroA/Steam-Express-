@@ -5,7 +5,6 @@ import { toast } from 'react-toastify';
 import { fetchProfile, updateProfile } from '../services/profileService';
 import { ErrorState, LoadingState } from '../components/ui/PageStates';
 
-type PaymentMethod = 'credit-card' | 'line-pay' | 'wallet';
 
 function normalizeStoredEmail(email?: string | null) {
   const value = (email || '').trim();
@@ -18,10 +17,6 @@ export default function ProfilePage() {
   const [loadError, setLoadError] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [defaultFullName, setDefaultFullName] = useState('');
-  const [defaultPhone, setDefaultPhone] = useState('');
-  const [defaultAddress, setDefaultAddress] = useState('');
-  const [defaultPaymentMethod, setDefaultPaymentMethod] = useState<PaymentMethod>('credit-card');
 
   const loadProfile = useCallback(async () => {
     const token = localStorage.getItem('token');
@@ -33,10 +28,6 @@ export default function ProfilePage() {
       localStorage.setItem('profile_username', data.username || '');
       window.dispatchEvent(new Event('auth-user-updated'));
       setEmail(normalizeStoredEmail(data.email));
-      setDefaultFullName(data.defaultFullName || '');
-      setDefaultPhone(data.defaultPhone || '');
-      setDefaultAddress(data.defaultAddress || '');
-      setDefaultPaymentMethod((data.defaultPaymentMethod || 'credit-card') as PaymentMethod);
     } catch (error) {
       setLoadError('目前無法載入個人資料，請稍後再試。');
       toast.error('個人資料載入失敗，請稍後再試。');
@@ -53,7 +44,7 @@ export default function ProfilePage() {
     const token = localStorage.getItem('token');
     try {
       await updateProfile(
-        { username, email, defaultFullName, defaultPhone, defaultAddress, defaultPaymentMethod },
+        { username, email },
         token
       );
       localStorage.setItem('profile_username', username || '');
@@ -80,7 +71,7 @@ export default function ProfilePage() {
         <div className="member-profile">
           <h1 className="mt-2 text-3xl font-black text-zinc-100">個人資料</h1>
           <p className="mt-1 text-sm text-zinc-400">
-            管理帳號、常用收件資料與付款偏好。
+            管理帳號與聯絡信箱。
           </p>
 
           <div className="profile-grid">
@@ -103,54 +94,6 @@ export default function ProfilePage() {
                 className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
                 placeholder="name@example.com"
               />
-            </div>
-
-            <div className="profile-address">
-              <p className="text-sm font-bold text-zinc-100">常用收件資料</p>
-              <div className="profile-grid">
-                <div>
-                  <label htmlFor="name" className="mb-1 block text-xs text-zinc-400">收件人姓名</label>
-                  <input id="name" autoComplete="name"
-                    type="text"
-                    value={defaultFullName}
-                    onChange={(event) => setDefaultFullName(event.target.value)}
-                    className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
-                    placeholder="王小明"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="tel" className="mb-1 block text-xs text-zinc-400">聯絡電話</label>
-                  <input id="tel" autoComplete="tel"
-                    type="text"
-                    value={defaultPhone}
-                    onChange={(event) => setDefaultPhone(event.target.value)}
-                    className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
-                    placeholder="09xxxxxxxx"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="street-address" className="mb-1 block text-xs text-zinc-400">預設地址</label>
-                  <textarea id="street-address" autoComplete="street-address"
-                    value={defaultAddress}
-                    onChange={(event) => setDefaultAddress(event.target.value)}
-                    className="min-h-20 w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-zinc-700 focus:outline-none"
-                    placeholder="請輸入常用收件地址"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="payment" className="mb-2 block text-sm text-zinc-400">預設付款方式</label>
-              <select id="payment"
-                value={defaultPaymentMethod}
-                onChange={(event) => setDefaultPaymentMethod(event.target.value as PaymentMethod)}
-                className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 focus:border-zinc-700 focus:outline-none"
-              >
-                <option value="credit-card">信用卡</option>
-                <option value="line-pay">LINE Pay</option>
-                <option value="wallet">Steam 錢包</option>
-              </select>
             </div>
 
             <button onClick={handleUpdateProfile} className="steam-btn w-full rounded-md py-2.5 text-sm">

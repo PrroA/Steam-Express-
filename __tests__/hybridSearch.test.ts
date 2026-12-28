@@ -2,6 +2,34 @@
 import { missingGames } from '../backend/popularGames';
 import { documentFor, semanticScores } from '../backend/hybridSearch';
 import { buildProductSearch } from '../backend/routes/chatRoutes';
+import { buildRecommendation, buildProductDecision } from '../backend/recommendations/products';
+import { playStyles } from '../backend/recommendations/playStyle';
+import { classifyChatIntent } from '../backend/chatIntent';
+
+const cases: [string, string[]][] = require('../scripts/search-cases.json');
+
+test.each(cases)('offline play style search: %s', (query, expected) => {
+  expect(classifyChatIntent(query, () => false)).toBe('search');
+  const state = { games: missingGames([]) } as AppState;
+  const { sources } = buildProductSearch(state, query, null);
+  expect(expected).toContain(sources[0].title);
+});
+
+test('explicit style never bypasses a budget and negations receive no style boost', () => {
+  const state = { games: missingGames([]) } as AppState;
+  expect(buildProductSearch(state, '想找 5 美元以下可以兜風的遊戲', null).sources).toEqual([]);
+  expect(playStyles('不想玩賽車')).toEqual([]);
+  for (const build of [buildRecommendation, buildProductDecision]) {
+    expect(build(state, '推薦 5 美元以下可以兜風的遊戲', null).sources).toEqual([]);
+    expect(build(state, '推薦可以兜風的遊戲', null).sources.map(s => s.title)).toEqual(['Forza Horizon 5']);
+  }
+});
+
+test('play style hints do not take over unrelated or support queries', () => {
+  for (const message of ['工作很累', '晚餐煮飯怎麼做', '雙人遊戲如何退款']) {
+    expect(classifyChatIntent(message, () => false)).toBe('service');
+  }
+});
 import type { AppState } from '../types/backend';
 import type { PrismaClient } from '@prisma/client';
 

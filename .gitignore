@@ -54,3 +54,4 @@ next-env.d.ts
 # compiled backend/server artifacts
 /backend-build
 /server-build
+/public/search-runtime/

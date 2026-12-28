@@ -24,6 +24,9 @@ export function AuthControls({ isLoggedIn, authUser, isAdmin, onLogout }) {
           <Link href="/profile" className="block rounded-md px-3 py-2 text-sm text-[#d8e6f3] hover:bg-[#1a3044]">
             會員資料
           </Link>
+          <Link href="/library" className="block rounded-md px-3 py-2 text-sm text-[#d8e6f3] hover:bg-[#1a3044]">
+            我的遊戲庫
+          </Link>
           <Link href="/wishlist" className="block rounded-md px-3 py-2 text-sm text-[#d8e6f3] hover:bg-[#1a3044]">
             願望清單
           </Link>

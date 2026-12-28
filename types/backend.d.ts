@@ -99,6 +99,7 @@ export interface AppState {
   carts: Record<number, CartItem[]>;
   orders: Record<number, Order[]>;
   wishlists: Record<number, number[]>;
+  feedback: Record<number, import('../backend/recommendationFeedback').Feedback>;
   resetTokens: Record<string, ResetTokenEntry>;
   games: Game[];
 }
@@ -243,6 +244,7 @@ export interface ShoppingContext {
 }
 
 export interface GptReplyBody {
+  browserVector?: number[];
   shoppingContext?: ShoppingContext;
   message: string;
   clientProfile?: {

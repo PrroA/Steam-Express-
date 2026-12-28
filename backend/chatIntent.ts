@@ -1,3 +1,5 @@
+import { isPlayStyleSearch } from './recommendations/playStyle';
+
 const recommendationPattern =
   /(推薦|便宜|低價|預算|好玩|新手|熱門|遊戲|商品|庫存|版本|recommend|cheap|price|game|stock)/i;
 const productSearchPattern =
@@ -22,7 +24,7 @@ function isProductSearchQuestion(message: string) {
   if (!productSearchPattern.test(message)) return false;
   if (/推薦|recommend/i.test(message)) return false;
   if (!/(找|搜尋|查詢|篩選|有沒有|想玩|想找|search|find|filter|looking for)/i.test(message)) return false;
-  if (/訂單|付款|退款|出貨|配送|帳號|登入|註冊|order|payment|refund|shipping|account|login/i.test(message)) {
+  if (/訂單|付款|退款|出貨|遊戲庫|配送|帳號|登入|註冊|order|payment|refund|shipping|account|login/i.test(message)) {
     return false;
   }
   return true;
@@ -66,7 +68,7 @@ export function wantsCheckoutPrepAction(message: string) {
 
 function isShoppingAgentQuestion(message: string) {
   if (!shoppingAgentPattern.test(message)) return false;
-  if (/order|payment|refund|shipping|account|login|訂單|付款|退款|配送|出貨|帳號|登入/i.test(message)) {
+  if (/order|payment|refund|shipping|account|login|訂單|付款|退款|遊戲庫|配送|出貨|帳號|登入/i.test(message)) {
     return false;
   }
   return (
@@ -80,6 +82,11 @@ function isShoppingAgentQuestion(message: string) {
   );
 }
 
+export function wantsLibraryRecommendations(message: string) {
+  return /遊戲庫|已購|買過|my library/i.test(message) &&
+    /推薦|下一款|再玩|recommend/i.test(message) && !/退款|付款|訂單|帳號|出貨/.test(message);
+}
+
 export function classifyChatIntent(message: string, hasComparisonPair: () => boolean) {
   const orderHelp = /(哪裡|在哪|如何|怎麼|where|how).*(訂單|order)|(訂單|order).*(哪裡|在哪|如何查|怎麼查)/i.test(
     message
@@ -88,7 +95,8 @@ export function classifyChatIntent(message: string, hasComparisonPair: () => boo
   if (isOrderCareQuestion(message)) return 'order-care';
   if (isOrderLookupQuestion(message)) return 'order-status';
   if (isCartReviewQuestion(message)) return 'cart-review';
-  if (/(付款|退款|配送|出貨|信用卡|帳號|登入|註冊|訂單|payment|refund|shipping|account|login|\border\b)/i.test(message))
+  if (wantsLibraryRecommendations(message)) return 'recommendation';
+  if (/(付款|退款|遊戲庫|配送|出貨|信用卡|帳號|登入|註冊|訂單|payment|refund|shipping|account|login|\border\b)/i.test(message))
     return 'service';
   if (isShoppingAgentQuestion(message)) return 'shopping-agent';
   if (/推薦/.test(message) && /以下|以內|不超過|預算/.test(message)) return 'decision';
@@ -96,5 +104,6 @@ export function classifyChatIntent(message: string, hasComparisonPair: () => boo
   if (isProductSearchQuestion(message) && !/(哪一款|哪款|哪個|選|比較|choose|which|vs|versus|compare)/i.test(message))
     return 'search';
   if (isProductDecisionQuestion(message)) return 'decision';
+  if (isPlayStyleSearch(message) && !/推薦|recommend/i.test(message)) return 'search';
   return isProductRecommendationQuestion(message) ? 'recommendation' : 'service';
 }

@@ -65,7 +65,10 @@ export default function OrdersPage() {
 
   const handlePaymentSuccess = useCallback(
     async (paidOrderId: string) => {
-      await confirmPaidOrder(paidOrderId);
+      if (!(await confirmPaidOrder(paidOrderId))) {
+        await router.replace({ pathname: '/orders', query: { orderId: paidOrderId } });
+        return;
+      }
       trackJourneyEvent({
         type: 'payment_success',
         title: '付款完成',
@@ -73,15 +76,7 @@ export default function OrdersPage() {
         orderId: paidOrderId,
       });
       toast.success('付款完成，訂單已更新');
-      setTimeout(() => {
-        router.push({
-          pathname: '/',
-          query: {
-            payment: 'success',
-            orderId: paidOrderId,
-          },
-        });
-      }, 900);
+      await router.replace({ pathname: '/orders', query: { payment: 'success', orderId: paidOrderId } });
     },
     [confirmPaidOrder, router]
   );
@@ -140,6 +135,24 @@ export default function OrdersPage() {
     return <ErrorState title="訂單載入失敗" description="目前無法取得訂單，請稍後再試。" onAction={() => loadOrders()} />;
   }
 
+  if (router.query.pay === '1' && selectedOrder?.id === successOrderId && selectedOrder.status === 'pending') {
+    return (
+      <main className="mx-auto max-w-xl space-y-5 px-5 py-10 text-white">
+        <h1 className="text-2xl font-bold">完成付款</h1>
+        {selectedOrder.items.map(item => <p key={item.id}>{item.name} · {item.variantName}</p>)}
+        <p>應付金額 ${selectedOrder.total.toFixed(2)}</p>
+          <OrderPaymentPanel
+            selectedOrder={selectedOrder}
+            clientSecret={clientSecret}
+            paymentIntentError={paymentIntentError}
+            stripePromise={stripePromise}
+            onPaid={handlePaymentSuccess}
+          />
+        <button className="text-sky-300" onClick={() => router.replace('/orders')}>稍後付款，查看我的訂單</button>
+      </main>
+    );
+  }
+
   return (
     <main className="member-page">
         <MemberNav />
@@ -149,7 +162,9 @@ export default function OrdersPage() {
           查看訂單狀態與付款紀錄。
         </p>
 
-        {isPaymentSuccess && <PaymentSuccessBanner successOrderId={successOrderId} />}
+        {isPaymentSuccess && orders.some(order => order.id === successOrderId && order.status === 'paid') && (
+          <PaymentSuccessBanner successOrderId={successOrderId} />
+        )}
 
         {loading && <p className="mt-3 text-sm text-zinc-400">正在更新訂單...</p>}
         {error && (

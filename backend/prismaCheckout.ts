@@ -7,6 +7,15 @@ function byVariant(a: Line, b: Line) {
   return a.gameId - b.gameId || (a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0);
 }
 
+export async function checkOwnership(tx: Prisma.TransactionClient, userId: number, ids: number[]) {
+  const existing = await tx.order.findFirst({
+    where: { userId, status: { in: ['pending', 'payment_failed', 'paid'] }, items: { some: { gameId: { in: ids } } } },
+    select: { status: true },
+  });
+  if (existing) throw new InventoryConflict(existing.status === 'paid'
+    ? '遊戲已在你的遊戲庫中。' : '已有這款遊戲的訂單，請到我的訂單查看。');
+}
+
 export async function checkoutPostgres(client: PrismaClient, userId: number, lines: Line[], checkoutKey: string) {
   return client.$transaction(tx => createOrder(tx, userId, lines, checkoutKey));
 }
@@ -46,6 +55,10 @@ export async function createOrder(tx: Prisma.TransactionClient, userId: number, 
       }
       return existing;
     }
+    if (new Set(sorted.map(line => line.gameId)).size !== sorted.length || sorted.some(line => line.quantity !== 1)) {
+      throw new InventoryConflict('每款遊戲只能選一份，請移除重複商品後重新選擇。');
+    }
+    await checkOwnership(tx, userId, sorted.map(line => line.gameId));
     const items = [];
     let subtotalCents = 0;
     for (const line of sorted) {
@@ -67,10 +80,9 @@ export async function createOrder(tx: Prisma.TransactionClient, userId: number, 
       if (subtotalCents > 2147483647) throw new InventoryConflict('訂單金額過高，請分開結帳。');
       items.push({ gameId, variantId, quantity, gameName: game.name, variantName: variant.name, unitPriceCents: variant.price_cents });
     }
-    const shippingCents = subtotalCents >= 6000 ? 0 : 500;
     return tx.order.create({
       data: { userId, checkoutKey, customerInfo, history: [{ status: 'pending', at: new Date().toISOString() }],
-        subtotalCents, shippingCents, totalCents: subtotalCents + shippingCents, items: { create: items } },
+        subtotalCents, shippingCents: 0, totalCents: subtotalCents, items: { create: items } },
       include: { items: true },
     });
 }

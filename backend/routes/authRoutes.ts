@@ -202,6 +202,7 @@ export function registerAuthRoutes(deps: RouteDeps, members?: Members) {
     state.carts[user.id] = [];
     state.orders[user.id] = [];
     state.wishlists[user.id] = [];
+    delete state.feedback[user.id];
     persistState(state);
 
     const token = jwt.sign({ id: user.id, username: user.username, role: 'user' }, secretKey, {

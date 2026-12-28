@@ -61,7 +61,7 @@ const staticKnowledge: RagDocument[] = [
     title: '訂單查詢',
     type: 'faq',
     content:
-      '登入後可以到訂單中心查看自己的訂單、付款狀態、出貨狀態與訂單明細。AI 客服也可以在登入後摘要最近訂單狀態，但不會替使用者付款、取消或退款。',
+      '登入後可以到訂單中心查看自己的訂單、付款狀態、退款狀態與訂單明細。AI 客服也可以在登入後摘要最近訂單狀態，但不會替使用者付款、取消或退款。',
     metadata: {
       tags: ['訂單', '訂單中心', '付款狀態', '出貨狀態', '登入'],
       updatedAt: '2026-05-24',
@@ -90,12 +90,12 @@ const staticKnowledge: RagDocument[] = [
   },
   {
     id: 'policy-shipping-005',
-    title: '配送與出貨',
+    title: '數位遊戲庫與出貨',
     type: 'policy',
     content:
-      '訂單付款完成後會進入待出貨狀態。管理員可以在後台查看訂單並更新出貨資訊。demo 版本不會真的寄送商品。',
+      '付款完成後，遊戲自動加入「我的遊戲庫」，不需要出貨或運費。每款遊戲限購一份，退款後會從遊戲庫移除。',
     metadata: {
-      tags: ['配送', '出貨', '待出貨', '物流', '管理後台'],
+      tags: ['配送', '出貨', '遊戲庫', '數位遊戲', '運費'],
       updatedAt: '2026-05-24',
     },
   },
@@ -183,7 +183,7 @@ function getIntentBoost(query: string, doc: RagDocument) {
 
   if (
     (doc.type === 'faq' || doc.type === 'policy') &&
-    /(付款|訂單|退款|配送|出貨|帳號|登入|願望清單|payment|order|refund|shipping|account|login|wishlist)/i.test(query)
+    /(付款|訂單|退款|遊戲庫|配送|出貨|帳號|登入|願望清單|payment|order|refund|shipping|account|login|wishlist)/i.test(query)
   ) {
     return 6;
   }

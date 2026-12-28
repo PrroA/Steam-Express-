@@ -11,9 +11,7 @@ import {
   fetchAdminPaymentAudits,
   uploadAdminImage,
   updateAdminGame,
-  updateAdminFulfillmentStatus,
   updateAdminOrderStatus,
-  updateAdminShippingDetails,
   updateGameActiveStatus,
   updateGameVariant,
   type AiGameCopyDraft,
@@ -24,7 +22,6 @@ import {
 } from '../services/adminService';
 import type { Game } from '../types/domain';
 import { getApiErrorMessage, normalizeImagePreviewUrl } from '../utils/adminUtils';
-import { FULFILLMENT_STATUS } from '../utils/orderStatus';
 
 interface AddGameForm {
   name: string;
@@ -293,39 +290,6 @@ export function useAdminPage() {
     [loadAdminData]
   );
 
-  const handleUpdateFulfillmentStatus = useCallback(
-    async (orderId: string, fulfillmentStatus: AdminOrder['fulfillmentStatus']) => {
-      try {
-        const token = getToken();
-        await updateAdminFulfillmentStatus(
-          orderId,
-          fulfillmentStatus || FULFILLMENT_STATUS.PENDING_SHIPMENT,
-          token,
-          'Admin fulfillment update'
-        );
-        toast.success('出貨狀態已更新。');
-        await loadAdminData();
-      } catch (error) {
-        toast.error('出貨狀態更新失敗，請再試一次。');
-      }
-    },
-    [loadAdminData]
-  );
-
-  const handleUpdateShippingDetails = useCallback(
-    async (orderId: string, payload: { carrier?: string; trackingNumber?: string }) => {
-      try {
-        const token = getToken();
-        await updateAdminShippingDetails(orderId, payload, token);
-        toast.success('配送資訊已更新。');
-        await loadAdminData();
-      } catch (error) {
-        toast.error('配送資訊更新失敗，請再試一次。');
-      }
-    },
-    [loadAdminData]
-  );
-
   return {
     loading,
     dashboard,
@@ -349,7 +313,5 @@ export function useAdminPage() {
     handleGameBasicUpdate,
     handleEnsureVariant,
     handleUpdateOrderStatus,
-    handleUpdateFulfillmentStatus,
-    handleUpdateShippingDetails,
   };
 }

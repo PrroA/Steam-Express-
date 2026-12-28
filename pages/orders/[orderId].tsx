@@ -6,20 +6,11 @@ import { FaCheckCircle, FaClock, FaTimesCircle, FaUndoAlt } from 'react-icons/fa
 import { fetchOrderById } from '../../services/orderService';
 import type { Order } from '../../types/domain';
 import {
-  FULFILLMENT_STATUS,
   ORDER_STATUS,
-  getFulfillmentStatusLabel,
   getOrderStatusLabel,
-  normalizeFulfillmentStatus,
 } from '../../utils/orderStatus';
 import { statusBadgeClass } from '../../components/orders/statusStyles';
 
-const fulfillmentClasses = {
-  [FULFILLMENT_STATUS.PENDING_SHIPMENT]:
-    'bg-[#2f3b4a] text-zinc-400 border-[#9eb4c855]',
-  [FULFILLMENT_STATUS.SHIPPED]: 'bg-[#1f3550] text-[#8fd1ff] border-[#8fd1ff55]',
-  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-yellow-300 border-[#8bc53f55]',
-};
 
 const paymentMethodLabels: Record<string, string> = {
   'credit-card': '信用卡',
@@ -27,9 +18,6 @@ const paymentMethodLabels: Record<string, string> = {
   wallet: 'Steam 錢包',
 };
 
-function fulfillmentBadgeClass(status?: Order['fulfillmentStatus']) {
-  return fulfillmentClasses[normalizeFulfillmentStatus(status)];
-}
 
 function statusNodeStyle(status: Order['status']) {
   if (status === ORDER_STATUS.PAID) {
@@ -133,7 +121,7 @@ export default function OrderDetail() {
           <h1 className="text-3xl font-black text-zinc-100">訂單明細</h1>
           <p className="mt-1 text-sm text-zinc-400">訂單編號：{order.id}</p>
 
-          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
               <p className="text-xs text-zinc-400">訂單狀態</p>
               <p className="mt-2">
@@ -143,18 +131,6 @@ export default function OrderDetail() {
                   )}`}
                 >
                   {getOrderStatusLabel(order.status)}
-                </span>
-              </p>
-            </div>
-            <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-4">
-              <p className="text-xs text-zinc-400">出貨狀態</p>
-              <p className="mt-2">
-                <span
-                  className={`inline-flex rounded-md border px-3 py-1 text-sm font-bold ${fulfillmentBadgeClass(
-                    order.fulfillmentStatus
-                  )}`}
-                >
-                  {getFulfillmentStatusLabel(order.fulfillmentStatus)}
                 </span>
               </p>
             </div>
@@ -170,17 +146,11 @@ export default function OrderDetail() {
 
           <div className="mt-4 rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-sm text-zinc-400">
             <p>建立時間：{new Date(order.date).toLocaleString()}</p>
-            {(order.customerInfo?.fullName ||
-              order.customerInfo?.phone ||
-              order.customerInfo?.contactEmail ||
-              order.customerInfo?.shippingAddress ||
+              {(order.customerInfo?.contactEmail ||
               order.customerInfo?.paymentMethod ||
               order.customerInfo?.orderNote) && (
               <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
-                {order.customerInfo?.fullName && <p>收件人：{order.customerInfo.fullName}</p>}
-                {order.customerInfo?.phone && <p>電話：{order.customerInfo.phone}</p>}
                 {order.customerInfo?.contactEmail && <p>Email：{order.customerInfo.contactEmail}</p>}
-                {order.customerInfo?.shippingAddress && <p>地址：{order.customerInfo.shippingAddress}</p>}
                 {order.customerInfo?.paymentMethod && (
                   <p>
                     付款方式：
@@ -194,23 +164,6 @@ export default function OrderDetail() {
               <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
                 <p>交易編號：{order.paymentDetails.transactionId}</p>
                 <p>付款時間：{new Date(order.paymentDetails.paidAt).toLocaleString()}</p>
-              </div>
-            )}
-            {(order.shippingDetails?.carrier ||
-              order.shippingDetails?.trackingNumber ||
-              order.shippingDetails?.shippedAt ||
-              order.shippingDetails?.deliveredAt) && (
-              <div className="mt-2 space-y-1 border-t border-zinc-700 pt-2">
-                {order.shippingDetails?.carrier && <p>物流商：{order.shippingDetails.carrier}</p>}
-                {order.shippingDetails?.trackingNumber && (
-                  <p>追蹤編號：{order.shippingDetails.trackingNumber}</p>
-                )}
-                {order.shippingDetails?.shippedAt && (
-                  <p>出貨時間：{new Date(order.shippingDetails.shippedAt).toLocaleString()}</p>
-                )}
-                {order.shippingDetails?.deliveredAt && (
-                  <p>送達時間：{new Date(order.shippingDetails.deliveredAt).toLocaleString()}</p>
-                )}
               </div>
             )}
           </div>

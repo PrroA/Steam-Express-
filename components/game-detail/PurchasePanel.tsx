@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { fetchOrders } from '../../services/orderService';
 import { FiShoppingCart, FiHeart, FiArrowRight } from 'react-icons/fi';
 import type { GameVariant } from '../../types/domain';
 
@@ -6,6 +9,7 @@ export interface PriceInfo {
 }
 
 interface PurchasePanelProps {
+  gameId: number;
   priceInfo: PriceInfo;
   variants?: GameVariant[];
   selectedVariantId?: string;
@@ -16,6 +20,7 @@ interface PurchasePanelProps {
 }
 
 export function PurchasePanel({
+  gameId,
   priceInfo,
   variants = [],
   selectedVariantId = '',
@@ -24,6 +29,42 @@ export function PurchasePanel({
   onAddToWishlist,
   onGoToCart,
 }: PurchasePanelProps) {
+  const [ownedId, setOwnedId] = useState<number>();
+  useEffect(() => {
+    let revision = 0;
+    function refresh() {
+      const current = ++revision;
+      const token = localStorage.getItem('token');
+      setOwnedId(undefined);
+      if (!token) return;
+      fetchOrders(token).then(orders => {
+        if (revision !== current) return;
+        if (orders.some(order => order.status === 'paid' && order.items.some(item => item.id === gameId))) {
+          setOwnedId(gameId);
+        }
+      }).catch(() => {
+        // Cart and checkout still enforce ownership when order history is unavailable.
+      });
+    }
+    refresh();
+    window.addEventListener('auth-user-updated', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      revision++;
+      window.removeEventListener('auth-user-updated', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [gameId]);
+
+  if (ownedId === gameId) {
+    return (
+      <aside className="buy-box">
+        <h2>已在遊戲庫</h2>
+        <Link className="primary-buy" href="/library">查看我的遊戲庫 <FiArrowRight /></Link>
+      </aside>
+    );
+  }
+
   const selectedVariant =
     variants.find((variant) => variant.id === selectedVariantId) || variants[0] || null;
   const hasVariantStock = selectedVariant ? selectedVariant.stock > 0 : true;

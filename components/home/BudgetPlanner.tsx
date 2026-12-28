@@ -1,13 +1,37 @@
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
-import { FiSliders } from 'react-icons/fi';
+import { useEffect, useMemo, useState } from 'react';
+import type { Game } from '../../types/domain';
+import { fetchGames } from '../../services/storeService';
 import { cents, parseRequest, plan, tags, type Genre } from '../../backend/planner';
 import { apiClient, authHeader } from '../../services/apiClient';
-import type { usePlayer } from '../../hooks/usePlayer';
+import { usePlayer } from '../../hooks/usePlayer';
 
 const money = (value: number) => '$' + (value / 100).toFixed(2);
 
-export function BudgetPlanner({ player }: { player: ReturnType<typeof usePlayer> }) {
+export function BudgetPlanner() {
+  const [games, setGames] = useState<Game[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const player = usePlayer(games);
+
+  useEffect(() => {
+    if (status !== 'loading') return;
+    let active = true;
+    fetchGames().then(items => {
+      if (!active) return;
+      setGames(items);
+      setStatus('ready');
+    }).catch(() => { if (active) setStatus('failed'); });
+    return () => { active = false; };
+  }, [status]);
+
+  if (status === 'loading') return <p role="status">正在整理遊戲清單…</p>;
+  if (status === 'failed') return (
+    <p role="alert">暫時無法取得遊戲清單。<button onClick={() => setStatus('loading')}>再試一次</button></p>
+  );
+  return <BundleForm key={player.accountKey} player={player} />;
+}
+
+function BundleForm({ player }: { player: ReturnType<typeof usePlayer> }) {
   const [query, setQuery] = useState('');
   const [budget, setBudget] = useState('60');
   const [count, setCount] = useState(2);
@@ -90,19 +114,15 @@ export function BudgetPlanner({ player }: { player: ReturnType<typeof usePlayer>
   }
 
   return (
-    <details className="player-tools mt-6">
-      <summary className="flex cursor-pointer items-center gap-3 font-bold">
-        <FiSliders color="var(--shop-gold)" /> AI 預算規劃師
-        <span className="ml-auto text-sm text-zinc-400">按預算配遊戲</span>
-      </summary>
-      <fieldset disabled={busy || parsing} className="mt-5 grid min-w-0 gap-3">
+    <section className="player-tools" aria-label="按預算配遊戲">
+      <fieldset disabled={busy || parsing} className="grid min-w-0 gap-3">
         <label>
           想玩什麼？
           <input
             type="text"
             value={query}
             maxLength={100}
-            placeholder="例如：60 元買兩款 RPG，不要恐怖"
+            placeholder="例如：60 美元買兩款 RPG，不要恐怖"
             onChange={(e) => {
               const value = e.target.value;
               setQuery(value);
@@ -202,6 +222,6 @@ export function BudgetPlanner({ player }: { player: ReturnType<typeof usePlayer>
           </>
         )}
       </fieldset>
-    </details>
+    </section>
   );
 }

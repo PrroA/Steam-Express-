@@ -14,6 +14,7 @@ export const reviews: Record<string, Review[]> = {};
 export const carts: Record<number, CartItem[]> = {};
 export const orders: Record<number, Order[]> = {};
 export const wishlists: Record<number, number[]> = {};
+export const feedback: Record<number, import('./recommendationFeedback').Feedback> = {};
 export const resetTokens: Record<string, ResetTokenEntry> = {};
 export const games: Game[] = [
   {
@@ -108,6 +109,7 @@ export default {
   carts,
   orders,
   wishlists,
+  feedback,
   resetTokens,
   games,
 };

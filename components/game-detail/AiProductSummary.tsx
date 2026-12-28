@@ -1,226 +1,80 @@
-import { useEffect, useState } from 'react';
-import { FaMagic, FaRegLightbulb, FaRobot } from 'react-icons/fa';
+import { useState } from 'react';
 import type { Game } from '../../types/domain';
 import { buildClientPreferenceProfile } from '../../utils/aiPreferenceProfile';
-import type { BrowserAiCapability, BuyingAdvice } from '../../utils/browserBuyingAdvice';
-import {
-  buildFallbackBuyingAdvice,
-  generateBrowserBuyingAdvice,
-  getBrowserAiCapability,
-} from '../../utils/browserBuyingAdvice';
+import { generateBrowserBuyingAdvice, type BuyingAdvice } from '../../utils/browserBuyingAdvice';
 import { AiSourceBadge } from '../ui/AiSourceBadge';
 
-type ProductAiSummary = {
-  fitFor: string[];
-  notFor: string[];
-  highlights: string[];
-  buyingTip: string;
-  source: 'openai' | 'fallback';
+type Advice = Pick<BuyingAdvice, 'summary' | 'reasons' | 'concerns' | 'evidence'> & {
+  source: BuyingAdvice['source'] | 'openai';
+  bestEdition?: string;
 };
 
-interface AiProductSummaryProps {
-  game: Game;
-}
-
-function SummaryList({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-3">
-      <p className="text-xs font-bold text-yellow-300">{title}</p>
-      <ul className="mt-2 space-y-1.5 text-sm leading-6 text-zinc-200">
-        {items.map((item) => (
-          <li key={item} className="flex gap-2">
-            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-yellow-300" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-export function AiProductSummary({ game }: AiProductSummaryProps) {
-  const [summary, setSummary] = useState<ProductAiSummary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [buyingAdvice, setBuyingAdvice] = useState<BuyingAdvice | null>(null);
-  const [isAdviceLoading, setIsAdviceLoading] = useState(false);
-  const [browserAiCapability, setBrowserAiCapability] = useState<BrowserAiCapability | null>(null);
-
-  const loadBuyingAdvice = async () => {
-    const profile = buildClientPreferenceProfile(game);
-    setIsAdviceLoading(true);
-    setBuyingAdvice(buildFallbackBuyingAdvice(game, profile));
-    try {
-      const advice = await generateBrowserBuyingAdvice(game, profile);
-      setBuyingAdvice(advice);
-    } finally {
-      setIsAdviceLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-
-    const loadSummary = async () => {
-      setIsLoading(true);
-      try {
-        const response = await fetch('/api/ai-product-summary', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            product: {
-              id: game.id,
-              name: game.name,
-              price: game.price,
-              description: game.description,
-              variants: game.variants || [],
-            },
-            userProfile: buildClientPreferenceProfile(game),
-          }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) throw new Error('summary failed');
-        const data = await response.json();
-        if (!cancelled) setSummary(data);
-      } catch {
-        if (!cancelled) setSummary(null);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    loadSummary();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [game]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getBrowserAiCapability().then((capability) => {
-      if (!cancelled) setBrowserAiCapability(capability);
+async function getAdvice(game: Game): Promise<Advice> {
+  const userProfile = buildClientPreferenceProfile(game);
+  const local = await generateBrowserBuyingAdvice(game, userProfile);
+  if (local.source === 'browser-ai') return local;
+  try {
+    const response = await fetch('/api/ai-product-summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product: game, userProfile }),
+      signal: AbortSignal.timeout(8000),
     });
-
-    return () => {
-      cancelled = true;
+    if (!response.ok) return local;
+    const data = await response.json();
+    if (!data.buyingTip || !Array.isArray(data.fitFor) || !Array.isArray(data.notFor)) return local;
+    return {
+      source: data.source, summary: data.buyingTip,
+      reasons: data.fitFor, concerns: data.notFor,
+      evidence: [...(data.highlights ?? []), ...local.evidence],
     };
-  }, []);
+  } catch {
+    return local;
+  }
+}
+
+export function AiProductSummary({ game }: { game: Game }) {
+  return <ProductDecision key={JSON.stringify([game.id, game.price, game.variants, game.description])} game={game} />;
+}
+
+function ProductDecision({ game }: { game: Game }) {
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  async function toggle() {
+    setOpen(!open);
+    if (open || advice || loading) return;
+    setLoading(true);
+    try {
+      setAdvice(await getAdvice(game));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
-    <section data-testid="ai-product-summary" className="text-white">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold tracking-[0.14em] text-zinc-200">AI 商品摘要</p>
-          <h2 className="mt-1 flex items-center gap-2 text-xl font-black text-zinc-200">
-            <FaMagic className="text-zinc-200" aria-hidden />
-            適不適合你？
-          </h2>
-        </div>
-        <AiSourceBadge source={summary?.source} />
-      </div>
-
-      {isLoading && <p className="mt-4 text-sm text-zinc-200">正在整理這款遊戲的重點...</p>}
-
-      {!isLoading && !summary && (
-        <p className="mt-4 text-sm leading-6 text-zinc-200">
-          這款商品目前可以先看價格、版本與玩家心得來判斷是否適合你。
-        </p>
-      )}
-
-      {!isLoading && summary && (
-        <div className="mt-4 grid gap-3">
-          <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm leading-6 text-zinc-200">
-            <p className="flex items-center gap-2 text-xs font-bold text-yellow-300">
-              <FaRegLightbulb aria-hidden />
-              重點建議
-            </p>
-            <p className="mt-2">{summary.buyingTip}</p>
-          </div>
-
-          <details className="rounded-lg border border-zinc-700 bg-zinc-900 p-3">
-            <summary className="cursor-pointer text-sm font-bold text-zinc-200">
-              查看更多判斷
-            </summary>
-            <div className="mt-3 grid gap-3">
-              <div className="grid gap-3 md:grid-cols-2">
-                <SummaryList title="適合你，如果你喜歡" items={summary.fitFor} />
-                <SummaryList title="可能不適合，如果你想要" items={summary.notFor} />
-              </div>
-              <SummaryList title="值得注意" items={summary.highlights} />
-            </div>
+    <section data-testid="ai-product-summary" className="text-zinc-100">
+      <button type="button" data-testid="ai-buying-advice-button" aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 text-left font-bold hover:text-yellow-300"
+        onClick={toggle}>
+        這款遊戲適合我嗎？
+        <span className="text-sm font-normal text-sky-300">{open ? '收起' : '查看建議'}</span>
+      </button>
+      {open && loading && <p className="mt-3 text-sm" role="status">正在整理購買建議…</p>}
+      {open && advice && (
+        <div data-testid="ai-buying-advice-result" className="mt-3 space-y-3 text-sm leading-6">
+          <p>{advice.summary}</p>
+          {advice.reasons.length > 0 && <p>適合：{advice.reasons.slice(0, 2).join('、')}</p>}
+          {advice.concerns.length > 0 && <p>留意：{advice.concerns[0]}</p>}
+          {advice.bestEdition && <p>建議版本：{advice.bestEdition}</p>}
+          <details>
+            <summary className="cursor-pointer text-zinc-300">判斷依據</summary>
+            <ul className="my-2 list-inside list-disc">
+              {[...new Set(advice.evidence)].map(item => <li key={item}>{item}</li>)}
+            </ul>
+            <AiSourceBadge source={advice.source} />
           </details>
-
-          <div className="rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm leading-6 text-zinc-200">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="flex items-center gap-2 text-xs font-bold text-yellow-300">
-                  <FaRobot aria-hidden />
-                  想更快決定？
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-200">
-                    {browserAiCapability?.label || '正在確認本機分析方式'}
-                  </span>
-                  {buyingAdvice && <AiSourceBadge source={buyingAdvice.source} prefix />}
-                </div>
-                <p className="mt-2 text-zinc-200">
-                  {isAdviceLoading
-                    ? '正在根據商品、版本與近期偏好整理建議。'
-                    : browserAiCapability?.description ||
-                      '可以根據商品、版本與近期偏好，整理一份購買判斷。'}
-                </p>
-              </div>
-              <button
-                data-testid="ai-buying-advice-button"
-                type="button"
-                onClick={loadBuyingAdvice}
-                disabled={isAdviceLoading}
-                className="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isAdviceLoading ? '正在整理建議' : '幫我判斷'}
-              </button>
-            </div>
-
-            {buyingAdvice && (
-              <div data-testid="ai-buying-advice-result" className="mt-3 grid gap-3">
-                <div className="rounded-md border border-zinc-700 bg-zinc-900 p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-bold text-zinc-200">
-                      {buyingAdvice.verdict === 'recommended'
-                        ? '適合優先考慮'
-                        : buyingAdvice.verdict === 'skip'
-                          ? '建議先略過'
-                          : '可以再比較'}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-zinc-200">{buyingAdvice.summary}</p>
-                </div>
-
-                  <div className="grid gap-3 md:grid-cols-2">
-                  <SummaryList title="推薦理由" items={buyingAdvice.reasons} />
-                  <SummaryList title="先注意" items={buyingAdvice.concerns} />
-                </div>
-
-                <details className="rounded-md border border-zinc-700 bg-zinc-900 p-3">
-                  <summary className="cursor-pointer text-sm font-bold text-zinc-200">
-                    查看判斷依據
-                  </summary>
-                  <div className="mt-3">
-                    <SummaryList title="判斷依據" items={buyingAdvice.evidence} />
-                  </div>
-                </details>
-
-                  <div className="rounded-md border border-zinc-700 bg-zinc-900 p-3">
-                    <p className="text-xs font-bold text-yellow-300">建議版本</p>
-                    <p className="mt-2 text-zinc-200">{buyingAdvice.bestEdition}</p>
-                  </div>
-              </div>
-            )}
-          </div>
         </div>
       )}
     </section>

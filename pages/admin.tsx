@@ -89,8 +89,6 @@ function AdminPageContent() {
     handleGameBasicUpdate,
     handleEnsureVariant,
     handleUpdateOrderStatus,
-    handleUpdateFulfillmentStatus,
-    handleUpdateShippingDetails,
   } = useAdminPage();
 
   return (
@@ -144,8 +142,6 @@ function AdminPageContent() {
             <OrderManagementPanel
               orders={sortedOrders}
               onUpdateStatus={handleUpdateOrderStatus}
-              onUpdateFulfillmentStatus={handleUpdateFulfillmentStatus}
-              onUpdateShippingDetails={handleUpdateShippingDetails}
             />
           </>
         )}

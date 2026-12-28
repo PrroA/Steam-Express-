@@ -4,30 +4,23 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { toast } from 'react-toastify';
-import { FaCheckCircle, FaMagic, FaMinus, FaPlus, FaShoppingCart } from 'react-icons/fa';
-import { checkout, fetchCart, removeFromCart, updateCartQuantity } from '../services/cartService';
+import { FaShoppingCart } from 'react-icons/fa';
+import { checkout, fetchCart, removeFromCart } from '../services/cartService';
 import { ErrorState } from '../components/ui/PageStates';
 import { CartPageSkeleton } from '../components/ui/PageSkeletons';
 import { AiSourceBadge } from '../components/ui/AiSourceBadge';
 import { trackJourneyEvent } from '../utils/journeyTracker';
 import { buildClientPreferenceProfile } from '../utils/aiPreferenceProfile';
 import {
-  buildFallbackCartReviewAdvice,
   generateBrowserCartReviewAdvice,
   type CartReviewAdvice,
 } from '../utils/browserBuyingAdvice';
 import type { CartItem } from '../types/domain';
 
-type CheckoutStep = 1 | 2 | 3;
-const checkoutDraftKey = 'steam_checkout_draft_v1';
+type CheckoutStep = 1 | 2;
 
 function isValidEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-}
-
-function isValidPhone(phone: string) {
-  const digits = phone.replace(/[^\d]/g, '');
-  return digits.length >= 8 && digits.length <= 15;
 }
 
 function parsePrice(price: string) {
@@ -40,17 +33,11 @@ export default function CartPage() {
   const [cartLoading, setCartLoading] = useState(true);
   const [cartLoadError, setCartLoadError] = useState('');
   const [activeStep, setActiveStep] = useState<CheckoutStep>(1);
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
-  const [shippingAddress, setShippingAddress] = useState('');
   const [orderNote, setOrderNote] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [createdOrderId, setCreatedOrderId] = useState('');
   const [validationTriggered, setValidationTriggered] = useState(false);
-  const [cartReviewAdvice, setCartReviewAdvice] = useState<CartReviewAdvice | null>(null);
-  const [isCartReviewLoading, setIsCartReviewLoading] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -77,29 +64,6 @@ export default function CartPage() {
     loadCart();
   }, [loadCart]);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(checkoutDraftKey);
-      if (!raw) return;
-      const draft = JSON.parse(raw);
-      if (typeof draft.fullName === 'string') setFullName(draft.fullName);
-      if (typeof draft.phone === 'string') setPhone(draft.phone);
-      if (typeof draft.contactEmail === 'string') setContactEmail(draft.contactEmail);
-      if (typeof draft.shippingAddress === 'string') setShippingAddress(draft.shippingAddress);
-      if (typeof draft.orderNote === 'string') setOrderNote(draft.orderNote);
-      if (typeof draft.agreed === 'boolean') setAgreed(draft.agreed);
-    } catch {
-      localStorage.removeItem(checkoutDraftKey);
-    }
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(
-      checkoutDraftKey,
-      JSON.stringify({ fullName, phone, contactEmail, shippingAddress, orderNote, agreed })
-    );
-  }, [agreed, contactEmail, fullName, orderNote, phone, shippingAddress]);
-
   const subtotal = useMemo(
     () => cart.reduce((sum, item) => sum + parsePrice(item.price) * item.quantity, 0),
     [cart]
@@ -107,35 +71,12 @@ export default function CartPage() {
   const itemCount = useMemo(() => cart.reduce((sum, item) => sum + (item.quantity || 0), 0), [cart]);
   const payableTotal = subtotal;
 
-  const loadCartReviewAdvice = useCallback(async () => {
-    const profile = {
-      ...buildClientPreferenceProfile(cart[0] || null),
-      averagePrice: cart.length > 0 ? subtotal / cart.length : 0,
-    };
-
-    setIsCartReviewLoading(true);
-    setCartReviewAdvice(buildFallbackCartReviewAdvice(cart, profile));
-    try {
-      const advice = await generateBrowserCartReviewAdvice(cart, profile);
-      setCartReviewAdvice(advice);
-    } finally {
-      setIsCartReviewLoading(false);
-    }
-  }, [cart, subtotal]);
-
-  useEffect(() => {
-    setCartReviewAdvice(null);
-  }, [cart]);
-
   const formErrors = useMemo(
     () => ({
-      fullName: fullName.trim().length >= 2 ? '' : '請輸入收件人姓名。',
-      phone: isValidPhone(phone) ? '' : '請輸入可聯絡的電話。',
       contactEmail: isValidEmail(contactEmail) ? '' : '請輸入有效的 Email。',
-      shippingAddress: shippingAddress.trim().length >= 6 ? '' : '請輸入完整地址。',
       agreed: agreed ? '' : '請確認訂單資料正確。',
     }),
-    [agreed, contactEmail, fullName, phone, shippingAddress]
+    [agreed, contactEmail]
   );
   const hasFormErrors = Object.values(formErrors).some(Boolean);
 
@@ -155,32 +96,16 @@ export default function CartPage() {
     }
   };
 
-  const handleQuantityChange = async (item: CartItem, change: number) => {
-    const token = localStorage.getItem('token');
-    const newQuantity = Math.max(1, item.quantity + change);
-    try {
-      const response = await updateCartQuantity(Number(item.id), newQuantity, token, item.variantId);
-      if (response.cart) setCart(response.cart);
-    } catch {
-      toast.error('數量暫時無法更新，請再試一次。');
-    }
-  };
-
   const handleNextFromItems = () => {
     if (cart.length === 0) {
       toast.error('購物車是空的，請先加入商品。');
       return;
     }
-    setActiveStep(2);
-  };
-
-  const handleNextFromCustomer = () => {
-    setValidationTriggered(true);
-    if (hasFormErrors) {
-      toast.error(Object.values(formErrors).find(Boolean) || '請確認資料是否完整。');
+    if (cart.some(item => item.quantity !== 1) || new Set(cart.map(item => item.id)).size !== cart.length) {
+      toast.error('每款遊戲只能選一份，請移除重複商品後重新選擇。');
       return;
     }
-    setActiveStep(3);
+    setActiveStep(2);
   };
 
   const handleSubmitOrder = async () => {
@@ -198,17 +123,13 @@ export default function CartPage() {
       const result = await checkout(
         {
           checkoutKey: cart[0]?.checkoutKey,
-          fullName: fullName.trim(),
-          phone: phone.trim(),
           contactEmail: contactEmail.trim(),
-          shippingAddress: shippingAddress.trim(),
           orderNote: orderNote.trim(),
           paymentMethod: 'credit-card',
         },
         token
       );
-      const orderId = result?.order?.id || 'new-order';
-      setCreatedOrderId(orderId);
+      const orderId = result.order.id;
       trackJourneyEvent({
         type: 'checkout_created',
         title: '建立訂單',
@@ -216,30 +137,13 @@ export default function CartPage() {
         orderId,
         total: payableTotal,
       });
-      toast.success('訂單已建立，接著前往付款。');
-      setCart([]);
-      localStorage.removeItem(checkoutDraftKey);
-      setTimeout(() => {
-        router.push({ pathname: '/orders', query: orderId ? { orderId } : undefined });
-      }, 900);
+      await router.replace({ pathname: '/orders', query: { orderId, pay: '1' } });
     } catch {
       toast.error('訂單暫時無法建立，請再試一次。');
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  if (createdOrderId) {
-    return (
-      <main className="steam-shell purchase-flow flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-xl rounded-2xl border border-[#66c0f455] p-10 text-center">
-          <FaCheckCircle size={64} className="mx-auto text-[#8bc53f]" />
-          <h1 className="mt-4 text-3xl font-black text-[#d8e6f3]">訂單已建立</h1>
-          <p className="mt-2 text-[#9eb4c8]">正在帶你前往訂單中心完成付款。</p>
-        </div>
-      </main>
-    );
-  }
 
   if (cartLoading) return <CartPageSkeleton />;
   if (cartLoadError) return <ErrorState title="購物車暫時無法使用" description={cartLoadError} onAction={loadCart} />;
@@ -267,8 +171,7 @@ export default function CartPage() {
         <div data-testid="checkout-stepper" className="checkout-steps">
           {[
             { id: 1, label: '確認商品' },
-            { id: 2, label: '聯絡資料' },
-            { id: 3, label: '最後確認' },
+            { id: 2, label: '確認訂單' },
           ].map((step) => (
             <button
               key={step.id}
@@ -305,15 +208,7 @@ export default function CartPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <div className="quantity">
-                              <button type="button" onClick={() => handleQuantityChange(item, -1)} disabled={item.quantity <= 1} aria-label="減少數量" className="rounded p-1 text-[#c6ddef] hover:bg-zinc-700">
-                                <FaMinus size={11} />
-                              </button>
-                              <span className="w-7 text-center text-sm font-bold text-[#d8e6f3]">{item.quantity}</span>
-                              <button type="button" onClick={() => handleQuantityChange(item, 1)} aria-label="增加數量" className="rounded p-1 text-[#c6ddef] hover:bg-zinc-700">
-                                <FaPlus size={11} />
-                              </button>
-                            </div>
+                      {item.quantity !== 1 && <span>共 {item.quantity} 份，請移除後重選</span>}
                             <p className="ml-auto text-right font-bold tabular-nums sm:min-w-20">
                               ${(unitPrice * item.quantity).toFixed(2)}
                             </p>
@@ -331,75 +226,40 @@ export default function CartPage() {
 
             {activeStep === 2 && (
               <>
-                <h2 className="text-xl font-black text-[#d8e6f3]">聯絡資料</h2>
-                <p className="mt-1 text-sm text-[#9eb4c8]">
-                  這些資料會放在訂單中心，方便你確認付款與訂單狀態。
-                </p>
+                <h2 className="text-xl font-black text-[#d8e6f3]">確認訂單</h2>
+                <p className="mt-1 text-sm text-[#9eb4c8]">付款完成後，遊戲會自動加入「我的遊戲庫」。</p>
+                {cart.map(item => <p key={item.id}>{item.name} · {item.variantName} {item.price}</p>)}
                 <div className="contact-fields">
-                  <Field label="收件人" error={validationTriggered ? formErrors.fullName : ''}>
-                    <input autoComplete="name" data-testid="checkout-full-name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="王小明" className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none" />
-                  </Field>
-                  <Field label="電話" error={validationTriggered ? formErrors.phone : ''}>
-                    <input type="tel" autoComplete="tel" data-testid="checkout-phone" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="0912345678" className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none" />
-                  </Field>
                   <Field label="Email" error={validationTriggered ? formErrors.contactEmail : ''}>
                     <input type="email" autoComplete="email" data-testid="checkout-email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="you@example.com" className="w-full rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none" />
-                  </Field>
-                  <Field label="聯絡地址" error={validationTriggered ? formErrors.shippingAddress : ''}>
-                    <textarea autoComplete="street-address" data-testid="checkout-shipping-address" value={shippingAddress} onChange={(event) => setShippingAddress(event.target.value)} rows={2} placeholder="請輸入可聯絡地址" className="w-full resize-none rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none" />
                   </Field>
                   <Field label="訂單備註">
                     <textarea value={orderNote} onChange={(event) => setOrderNote(event.target.value)} rows={3} placeholder="可以填寫希望我們注意的事項" className="w-full resize-none rounded-md border border-[#66c0f444] bg-[#162737] px-3 py-2 text-sm text-[#d8e6f3] placeholder:text-[#89a8bf] focus:border-[#66c0f4aa] focus:outline-none" />
                   </Field>
                   <label className="flex items-start gap-2 text-sm text-[#9eb4c8]">
                     <input data-testid="checkout-agree" type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1" />
-                    <span>我已確認購物車商品、數量與聯絡資料正確。</span>
+                    <span>我已確認遊戲版本與金額。</span>
                   </label>
                   {validationTriggered && formErrors.agreed && <p className="text-xs text-[#ff9e9e]">{formErrors.agreed}</p>}
                 </div>
               </>
             )}
 
-            {activeStep === 3 && (
-              <>
-                <h2 className="text-xl font-black text-[#d8e6f3]">最後確認</h2>
-                <div className="review-fields">
-                  <InfoRow label="付款" value="建立訂單後前往訂單中心付款" />
-                  <InfoRow label="收件人" value={fullName} />
-                  <InfoRow label="電話" value={phone} />
-                  <InfoRow label="Email" value={contactEmail} />
-                  <InfoRow label="地址" value={shippingAddress} />
-                  {orderNote.trim() && <InfoRow label="訂單備註" value={orderNote} />}
-                  <InfoRow label="商品數量" value={`${itemCount} 件`} />
-                  <InfoRow label="應付金額" value={`$${payableTotal.toFixed(2)}`} strong />
-                </div>
-              </>
-            )}
 
             <div data-testid="checkout-mobile-actions" className="mobile-pay lg:hidden">
               <strong>${payableTotal.toFixed(2)}</strong>
               {activeStep === 1 && (
                 <button data-testid="checkout-next-payment-mobile" type="button" onClick={handleNextFromItems} className="steam-btn w-full rounded-md py-2.5 text-sm">
-                  填寫聯絡資料
+                  確認訂單
                 </button>
               )}
               {activeStep === 2 && (
                 <>
-                  <button data-testid="checkout-next-review-mobile" type="button" onClick={handleNextFromCustomer} className="steam-btn w-full rounded-md py-2.5 text-sm">
-                    前往最後確認
-                  </button>
-                  <button type="button" onClick={() => setActiveStep(1)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
-                    回到購物車
-                  </button>
-                </>
-              )}
-              {activeStep === 3 && (
-                <>
                   <button data-testid="checkout-submit-mobile" type="button" onClick={handleSubmitOrder} disabled={isSubmitting} className="steam-btn w-full rounded-md py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                     {isSubmitting ? '建立訂單中...' : '建立訂單並前往付款'}
                   </button>
-                  <button type="button" onClick={() => setActiveStep(2)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
-                    修改資料
+                  <button type="button" onClick={() => setActiveStep(1)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
+                    回到購物車
                   </button>
                 </>
               )}
@@ -417,26 +277,16 @@ export default function CartPage() {
 
             {activeStep === 1 && (
               <button data-testid="checkout-next-payment" type="button" onClick={handleNextFromItems} className="steam-btn mt-4 hidden w-full rounded-md py-2.5 text-sm lg:block">
-                填寫聯絡資料
+                確認訂單
               </button>
             )}
             {activeStep === 2 && (
               <div className="mt-4 hidden gap-2 lg:grid">
-                <button data-testid="checkout-next-review" type="button" onClick={handleNextFromCustomer} className="steam-btn w-full rounded-md py-2.5 text-sm">
-                  前往最後確認
-                </button>
-                <button type="button" onClick={() => setActiveStep(1)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
-                  回到購物車
-                </button>
-              </div>
-            )}
-            {activeStep === 3 && (
-              <div className="mt-4 hidden gap-2 lg:grid">
                 <button data-testid="checkout-submit" type="button" onClick={handleSubmitOrder} disabled={isSubmitting} className="steam-btn w-full rounded-md py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-60">
                   {isSubmitting ? '建立訂單中...' : '建立訂單並前往付款'}
                 </button>
-                <button type="button" onClick={() => setActiveStep(2)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
-                  修改資料
+                <button type="button" onClick={() => setActiveStep(1)} className="w-full rounded-md border border-zinc-700 py-2.5 text-sm font-semibold text-[#d8e6f3] hover:bg-zinc-700">
+                  回到購物車
                 </button>
               </div>
             )}
@@ -444,11 +294,9 @@ export default function CartPage() {
               繼續逛商店
             </Link>
           </aside>
-          <CartReviewPanel
-            advice={cartReviewAdvice}
-            isLoading={isCartReviewLoading}
-            onReview={loadCartReviewAdvice}
-          />
+          {activeStep === 1 && (
+            <CartReviewPanel key={JSON.stringify(cart)} cart={cart} subtotal={subtotal} />
+          )}
         </div>
       </section>
     </main>
@@ -465,81 +313,40 @@ function Field({ label, error = '', children }: { label: string; error?: string;
   );
 }
 
-function CartReviewPanel({
-  advice,
-  isLoading,
-  onReview,
-}: {
-  advice: CartReviewAdvice | null;
-  isLoading: boolean;
-  onReview: () => void;
-}) {
-  const verdictLabel = advice
-    ? advice.verdict === 'ready'
-      ? '適合結帳'
-      : advice.verdict === 'check'
-        ? '再確認一下'
-        : '建議先調整'
-    : '結帳前檢查';
+function CartReviewPanel({ cart, subtotal }: { cart: CartItem[]; subtotal: number }) {
+  const [advice, setAdvice] = useState<CartReviewAdvice | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  async function toggle() {
+    setOpen(!open);
+    if (open || advice || loading) return;
+    setLoading(true);
+    try {
+      setAdvice(await generateBrowserCartReviewAdvice(cart, {
+        ...buildClientPreferenceProfile(cart[0]),
+        averagePrice: subtotal / cart.length,
+      }));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
-    <section className="cart-advice text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-[#b7df9e]">
-            <FaMagic aria-hidden />
-            AI 購物車檢查
-          </p>
-          <h3 className="mt-1 text-base font-black text-[#e0f4d9]">{verdictLabel}</h3>
-        </div>
-        <button
-          type="button"
-          data-testid="cart-ai-review"
-          onClick={onReview}
-          disabled={isLoading}
-          className="shrink-0 rounded-md border border-[#8bc53f66] bg-[#18351e] px-3 py-2 text-xs font-bold text-[#dff5d5] transition hover:border-[#8bc53f] hover:bg-[#204a29] disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isLoading ? '檢查中' : advice ? '重新檢查' : '開始檢查'}
-        </button>
-      </div>
-
-      {isLoading && (
-        <p className="mt-3 leading-6 text-[#9ec09e]">
-          正在根據購物車內容、數量與總價整理結帳前提醒。
-        </p>
-      )}
-
-      {!isLoading && advice ? (
-        <div
-          data-testid="cart-ai-review-result"
-          className="mt-3 space-y-3 leading-6 text-[#cde8c7]"
-        >
+    <div className="text-sm">
+      <button type="button" data-testid="cart-ai-review" aria-expanded={open}
+        className="text-sky-300 hover:underline" onClick={toggle}>
+        {open ? '收起建議' : '幫我檢查購物車'}
+      </button>
+      {open && loading && <p role="status">正在確認版本與數量…</p>}
+      {open && advice && (
+        <div data-testid="cart-ai-review-result" className="mt-2 space-y-2 leading-6">
           <p>{advice.summary}</p>
-          <div className="rounded-lg border border-[#8bc53f33] bg-[#132816] p-3">
-            <p className="text-xs font-bold text-[#b7df9e]">亮點</p>
-            <ul className="mt-2 space-y-1">
-              {advice.highlights.map((item) => (
-                <li key={item}>- {item}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="rounded-lg border border-[#66c0f433] bg-[#101d2a] p-3 text-[#d7e8f4]">
-            <p className="text-xs font-bold text-[#8fb8d5]">需要留意</p>
-            <ul className="mt-2 space-y-1">
-              {advice.concerns.map((item) => (
-                <li key={item}>- {item}</li>
-              ))}
-            </ul>
-            <p className="mt-2 font-semibold text-[#e8f6ff]">{advice.nextAction}</p>
-          </div>
-          <AiSourceBadge source={advice.source} prefix />
+          {advice.concerns.slice(0, 2).map(item => <p key={item}>{item}</p>)}
+          <AiSourceBadge source={advice.source} />
         </div>
-      ) : !isLoading ? (
-        <p className="mt-3 leading-6 text-[#9ec09e]">
-          建立訂單前，可以先讓 AI 幫你看總價、版本與數量是否需要調整。
-        </p>
-      ) : null}
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -548,15 +355,6 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
     <div className={`flex items-center justify-between ${strong ? 'border-t border-[#66c0f433] pt-2 text-base font-black text-[#d8e6f3]' : 'text-[#9eb4c8]'}`}>
       <span>{label}</span>
       <span className={strong ? 'text-[#8bc53f]' : ''}>{value}</span>
-    </div>
-  );
-}
-
-function InfoRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className="min-w-0 break-words">
-      <p className="text-xs text-[#8faac0]">{label}</p>
-      <p className={`mt-1 text-sm ${strong ? 'font-black text-yellow-300' : 'font-semibold text-[#d8e6f3]'}`}>{value}</p>
     </div>
   );
 }

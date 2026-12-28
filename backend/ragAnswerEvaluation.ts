@@ -70,7 +70,7 @@ export const defaultRagAnswerEvaluationCases: RagAnswerEvaluationCase[] = [
     query: '付款完成後什麼時候出貨？',
     expectedGrounded: true,
     expectedSourceIds: ['policy-shipping-005'],
-    requiredReplyTerms: [['出貨', '配送'], ['訂單中心']],
+    requiredReplyTerms: [['遊戲庫'], ['付款']],
   },
   {
     id: 'account-answer',

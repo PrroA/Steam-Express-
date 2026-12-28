@@ -17,29 +17,27 @@ async function run(db) {
     process.stdout.write('Added games: ' + count + '\n');
     return;
   }
-  const games = await catalog.list();
+  const offline = action === 'offline';
+  const games = offline ? missingGames([]) : await catalog.list();
   if (!games.length) throw new Error('No active games');
-  if (action === 'evaluate') {
-    const { buildProductSearch } = require('../backend-build/routes/chatRoutes');
-    const cases = [
-      ['想找下班後放鬆，不需要一直操作的遊戲', ['Balatro', 'Stardew Valley', 'Slay the Spire']],
-      ['想找和另一半一起動腦過關的遊戲', ['It Takes Two', 'Portal 2']],
-      ['想找能安排產線和輸送帶的遊戲', ['Factorio']],
-      ['想找可以飆車兜風的遊戲', ['Forza Horizon 5']],
-      ['想找可以和朋友下廚的遊戲', ['Overcooked! 2']],
-    ];
+  if (offline || action === 'evaluate') {
+    const { buildProductSearch } = require('../backend-build/recommendations/products');
+    const cases = require('./search-cases.json');
     for (const hybrid of [false, true]) {
-      if (hybrid && process.env.HYBRID_SEARCH !== 'true') continue;
+      if (hybrid && (offline || process.env.HYBRID_SEARCH !== 'true')) continue;
+      let first = 0;
       let hits = 0;
       for (const [query, expected] of cases) {
         const scores = hybrid ? await semanticScores(db, games, query) : undefined;
         if (hybrid && !scores.size) throw new Error('Rebuild the embedding index first');
         const result = buildProductSearch({ games }, query, null, undefined, scores);
         const names = result.sources.map(source => source.title);
+        if (expected.includes(names[0])) first++;
         if (names.some(name => expected.includes(name))) hits++;
         process.stdout.write(query + ': ' + names.join(', ') + '\n');
       }
-      process.stdout.write((hybrid ? 'Hybrid' : 'Lexical') + ' Hit@2: ' + hits + '/' + cases.length + '\n');
+      process.stdout.write((hybrid ? 'Hybrid' : 'Offline') + ' Hit@1: ' + first + '/' + cases.length +
+        ' Hit@2: ' + hits + '/' + cases.length + '\n');
     }
     return;
   }

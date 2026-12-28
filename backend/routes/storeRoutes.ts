@@ -299,6 +299,35 @@ export function registerStoreRoutes({ app, state, authenticate, isAdmin }: Route
     )
   );
 
+  app.get('/recommendation-feedback', authenticate, handle(async (req: TypedAuthRequest, res) => {
+    const id = req.user.id;
+    return res.json(members ? await members.readFeedback(id) : state.feedback[id] || {});
+  }));
+
+  app.put('/recommendation-feedback/:id', authenticate, handle(async (
+    req: TypedAuthRequest<{ choice?: unknown }, IdParam>, res
+  ) => {
+    const userId = req.user.id;
+    const gameId = Number(req.params.id);
+    const raw = req.body?.choice;
+    const choice = raw === 'like' || raw === 'less' || raw === 'hide' ? raw : null;
+    if (!Number.isInteger(gameId) || gameId < 1 || gameId > 2147483647 ||
+        (choice === null && raw !== null)) {
+      return res.status(400).json({ message: '請重新選擇推薦偏好。' });
+    }
+    if (choice && !(await catalog.find(gameId))) return res.status(404).json({ message: '找不到商品。' });
+    if (members) {
+      await members.setFeedback(userId, gameId, choice);
+    } else {
+      const next = { ...state.feedback[userId] };
+      if (choice) next[gameId] = choice;
+      else delete next[gameId];
+      persistState({ ...state, feedback: { ...state.feedback, [userId]: next } });
+      state.feedback[userId] = next;
+    }
+    return res.json({ gameId, choice });
+  }));
+
   app.post('/wishlist', authenticate, handle(async (req: TypedAuthRequest<AddWishlistBody>, res: Response) => {
     const userId = req.user.id;
     const { id } = req.body;

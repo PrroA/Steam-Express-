@@ -28,6 +28,80 @@ describe('API integration', () => {
     return { status: res.status, body: payload };
   };
 
+  test('recommendation quality: feedback is private, changes ranking and can be undone', async () => {
+    const path = '/recommendation-feedback';
+    expect((await requestJson(path)).status).toBe(401);
+    const member = async (suffix) => {
+      const body = JSON.stringify({ username: 'pref_' + suffix + Date.now(), password: 'Password1!' });
+      await requestJson('/register', { method: 'POST', body });
+      const login = await requestJson('/login', { method: 'POST', body });
+      return { Authorization: 'Bearer ' + login.body.token };
+    };
+    const headers = await member('one');
+    const another = await member('two');
+    const ask = async (auth = headers) => (await requestJson('/chat/rag', {
+      method: 'POST', headers: auth, body: JSON.stringify({ message: '推薦一款遊戲' }),
+    })).body.sources.map(source => source.gameId);
+    const initial = await ask();
+    const id = initial[1];
+    expect(id).toBeTruthy();
+    const set = choice => requestJson(path + '/' + id, {
+      method: 'PUT', headers, body: JSON.stringify({ choice }),
+    });
+    expect((await set('invalid')).status).toBe(400);
+    expect((await set('like')).status).toBe(200);
+    expect((await ask())[0]).toBe(id);
+    await set('less');
+    expect((await ask())[0]).not.toBe(id);
+    await set('hide');
+    expect((await ask())).not.toContain(id);
+    expect((await requestJson(path, { headers })).body).toEqual({ [id]: 'hide' });
+    expect((await requestJson(path, { headers: another })).body).toEqual({});
+    expect(await ask(another)).toEqual(initial);
+    await set(null);
+    expect(await ask()).toEqual(initial);
+  });
+
+  test('recommendation quality: budget and exclusions override likes and survive follow-ups', async () => {
+    const body = JSON.stringify({ username: 'quality_' + Date.now(), password: 'Password1!' });
+    await requestJson('/register', { method: 'POST', body });
+    const login = await requestJson('/login', { method: 'POST', body });
+    const headers = { Authorization: 'Bearer ' + login.body.token };
+    const rate = async (id, choice) => {
+      const result = await requestJson('/recommendation-feedback/' + id, {
+        method: 'PUT', headers, body: JSON.stringify({ choice }),
+      });
+      expect(result.status).toBe(200);
+    };
+    const ask = async (message, shoppingContext = undefined) => {
+      const result = await requestJson('/chat/rag', {
+        method: 'POST', headers, body: JSON.stringify({ message, shoppingContext }),
+      });
+      expect(result.status).toBe(200);
+      return result.body;
+    };
+
+    // Cyberpunk's cheapest edition in the test catalog costs $59.99.
+    await rate(1, 'like');
+    const initial = await ask('根據我的遊戲庫推薦 30 美元以下的遊戲');
+    expect(initial.sources).toHaveLength(2);
+    expect(initial.shoppingContext.gameIds).not.toContain(1);
+    const hidden = initial.sources[0].gameId;
+    await rate(hidden, 'hide');
+    const refined = await ask('預算改成 25 美元', initial.shoppingContext);
+    expect(refined.shoppingContext.budget).toBe(25);
+    expect(refined.sources.length).toBeGreaterThan(0);
+    expect(refined.shoppingContext.gameIds).toEqual(refined.sources.map(source => source.gameId));
+    expect(refined.shoppingContext.gameIds).not.toContain(hidden);
+    for (const source of refined.sources) {
+      expect(Number(source.price.slice(1))).toBeLessThanOrEqual(25);
+    }
+    const empty = await ask('根據我的遊戲庫推薦 0.01 美元以下的遊戲');
+    expect(empty.sources).toEqual([]);
+    expect(empty.grounded).toBe(false);
+    expect(empty.shoppingContext).toBeUndefined();
+  });
+
   test('demo-login issues a non-admin token that can access member profile', async () => {
     const demoLoginRes = await requestJson('/demo-login', {
       method: 'POST',
@@ -198,24 +272,22 @@ describe('API integration', () => {
     const stock = variant.stock;
     expect(stock).toBeGreaterThan(0);
 
-    for (let i = 0; i < stock; i += 1) {
-      const addRes = await requestJson('/cart', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ id: gameWithVariants.id, variantId: variant.id }),
-      });
-      expect(addRes.status).toBe(201);
-    }
+    const addRes = await requestJson('/cart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id: gameWithVariants.id, variantId: variant.id }),
+    });
+    expect(addRes.status).toBe(201);
 
     const overflowRes = await requestJson('/cart', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ id: gameWithVariants.id, variantId: variant.id }),
     });
-    expect(overflowRes.status).toBe(400);
+    expect(overflowRes.status).toBe(409);
   });
 
-  test('cart update and delete target the selected variant only', async () => {
+  test('digital games require removing a version before switching editions', async () => {
     const username = `variant_cart_${Date.now()}`;
     const password = 'Password1!';
 
@@ -239,22 +311,19 @@ describe('API integration', () => {
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ id: game.id, variantId: firstVariant.id }),
     });
-    await requestJson('/cart', {
+    const duplicate = await requestJson('/cart', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({ id: game.id, variantId: secondVariant.id }),
     });
+    expect(duplicate.status).toBe(409);
 
     const updateSecond = await requestJson(`/cart/${game.id}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ quantity: 3, variantId: secondVariant.id }),
+      body: JSON.stringify({ quantity: 3, variantId: firstVariant.id }),
     });
-    expect(updateSecond.status).toBe(200);
-    const firstLine = updateSecond.body.cart.find((item) => item.variantId === firstVariant.id);
-    const secondLine = updateSecond.body.cart.find((item) => item.variantId === secondVariant.id);
-    expect(firstLine.quantity).toBe(1);
-    expect(secondLine.quantity).toBe(3);
+    expect(updateSecond.status).toBe(409);
 
     const deleteFirst = await requestJson(`/cart/${game.id}?variantId=${encodeURIComponent(firstVariant.id)}`, {
       method: 'DELETE',
@@ -262,9 +331,13 @@ describe('API integration', () => {
     });
     expect(deleteFirst.status).toBe(200);
     expect(deleteFirst.body.cart.some((item) => item.variantId === firstVariant.id)).toBe(false);
-    expect(deleteFirst.body.cart.some((item) => item.variantId === secondVariant.id)).toBe(true);
+    const replacement = await requestJson('/cart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id: game.id, variantId: secondVariant.id }),
+    });
+    expect(replacement.status).toBe(201);
   });
-
   test('order lifecycle supports failure, retry, payment and refund with timeline', async () => {
     const username = `life_user_${Date.now()}`;
     const password = 'Password1!';
@@ -302,6 +375,22 @@ describe('API integration', () => {
     expect(checkoutRes.body.order.status).toBe('pending');
     expect(Array.isArray(checkoutRes.body.order.statusHistory)).toBe(true);
     expect(checkoutRes.body.order.items[0].variantId).toBe(variant.id);
+    expect(checkoutRes.body.order.total).toBe(Number(variant.price.replace('$', '')));
+    const buyAgain = () => requestJson('/cart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ id: game.id, variantId: variant.id }),
+    });
+    expect((await buyAgain()).status).toBe(409);
+    const recommend = (authenticated = true) => requestJson('/chat/rag', {
+      method: 'POST',
+      headers: authenticated ? { Authorization: `Bearer ${token}` } : {},
+      body: JSON.stringify({
+        message: '根據我的遊戲庫推薦下一款遊戲',
+        clientProfile: { wishlistIds: [game.id], recentlyViewedIds: [game.id] },
+      }),
+    });
+    expect((await recommend()).body.reply).toContain('遊戲庫還是空的');
 
     const gameAfterCheckout = (await requestJson('/games', { method: 'GET' })).body.find(
       (item) => item.id === game.id
@@ -332,6 +421,13 @@ describe('API integration', () => {
     });
     expect(payRes.status).toBe(200);
     expect(payRes.body.order.status).toBe('paid');
+    expect((await buyAgain()).status).toBe(409);
+    const picks = (await recommend()).body;
+    expect(picks.mode).toBe('personalized-recommendation');
+    expect(picks.reply).toContain('略過');
+    expect(picks.sources.length).toBeGreaterThan(0);
+    expect(picks.sources.map(source => source.gameId)).not.toContain(game.id);
+    expect((await recommend(false)).body.reply).toContain('登入後');
 
     const refundRes = await requestJson(`/orders/${orderId}/refund`, {
       method: 'POST',
@@ -340,6 +436,10 @@ describe('API integration', () => {
     });
     expect(refundRes.status).toBe(200);
     expect(refundRes.body.order.status).toBe('refunded');
+    expect((await buyAgain()).status).toBe(201);
+    const afterRefund = (await recommend()).body;
+    expect(afterRefund.reply).toContain('遊戲庫還是空的');
+    expect(afterRefund.sources.map(source => source.gameId)).toContain(game.id);
 
     const detailRes = await requestJson(`/orders/${orderId}`, {
       method: 'GET',
@@ -1029,7 +1129,6 @@ describe('API integration', () => {
         orderId: checkoutRes.body.order.id,
         shortId: checkoutRes.body.order.id.slice(-6),
         status: '待付款',
-        fulfillmentStatus: '待出貨',
         total: expect.stringMatching(/^\$\d+\.\d{2}$/),
         items: expect.any(String),
         primaryAction: '前往付款',

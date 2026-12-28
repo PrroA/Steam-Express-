@@ -1,3 +1,4 @@
+import { feedbackByGame, type Choice } from './recommendationFeedback';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { RequestHandler } from 'express';
@@ -77,6 +78,21 @@ export function createPrismaUserRepository(db: PrismaClient, secret: string) {
         data: { passwordHash, resetDigest: null, resetExpires: null, sessionVersion: { increment: 1 } },
       });
       return result.count === 1;
+    },
+    async readFeedback(userId: number) {
+      return feedbackByGame(await db.recommendationFeedback.findMany({
+        where: { userId }, select: { gameId: true, choice: true },
+      }));
+    },
+    async setFeedback(userId: number, gameId: number, choice: Choice | null) {
+      if (!choice) {
+        await db.recommendationFeedback.deleteMany({ where: { userId, gameId } });
+        return;
+      }
+      await db.recommendationFeedback.upsert({
+        where: { userId_gameId: { userId, gameId } },
+        create: { userId, gameId, choice }, update: { choice },
+      });
     },
     async wishlist(id: number, gameId?: number, remove = false) {
       if (gameId === undefined) {

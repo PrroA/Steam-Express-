@@ -10,7 +10,7 @@ export default function App({ Component, pageProps }) {
   const router = useRouter();
 
   useEffect(() => {
-    const protectedPathPattern = /^\/(cart|orders|wishlist|profile|admin)(\/.*)?$/;
+    const protectedPathPattern = /^\/(cart|library|orders|wishlist|profile|admin)(\/.*)?$/;
     if (!protectedPathPattern.test(router.pathname)) {
       return;
     }

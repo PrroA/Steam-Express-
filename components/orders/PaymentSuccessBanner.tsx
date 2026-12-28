@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { FaCheckCircle } from 'react-icons/fa';
 
 export function PaymentSuccessBanner({ successOrderId }: { successOrderId: string }) {
@@ -8,7 +9,7 @@ export function PaymentSuccessBanner({ successOrderId }: { successOrderId: strin
         <div>
           <p className="text-sm font-bold text-[#cde8a5]">付款完成</p>
           <p className="mt-1 text-xs text-[#b5d7be]">
-            訂單 {successOrderId ? successOrderId.slice(0, 8) : ''} 已更新，你可以在訂單中心查看最新狀態。
+            訂單 {successOrderId.slice(0, 8)} 已完成。<Link href="/library" className="underline">查看我的遊戲庫</Link>
           </p>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { feedbackByGame } from './recommendationFeedback';
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import type { AppState, CartItem, Order } from '../types/backend';
@@ -15,6 +16,7 @@ export async function loadChatView(db: PrismaClient, userId?: number) {
       where: { id: userId },
       select: {
         id: true, wishlist: true, cart: true, cartKey: true,
+        feedback: { select: { gameId: true, choice: true } },
         orders: {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
@@ -27,9 +29,10 @@ export async function loadChatView(db: PrismaClient, userId?: number) {
     return { games: rows.map(decode), member };
   }, { isolationLevel: 'RepeatableRead' });
   const state: AppState = {
-    games, users: [], reviews: {}, resetTokens: {}, carts: {}, orders: {}, wishlists: {},
+    games, users: [], reviews: {}, resetTokens: {}, carts: {}, orders: {}, wishlists: {}, feedback: {},
   };
   if (member) {
+    state.feedback[member.id] = feedbackByGame(member.feedback);
     state.wishlists[member.id] = [...member.wishlist];
     state.carts[member.id] = member.cart as unknown as CartItem[];
     state.orders[member.id] = member.orders.map((row): Order => ({

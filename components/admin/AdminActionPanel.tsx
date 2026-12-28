@@ -1,6 +1,6 @@
 import type { AdminDashboard, AdminOrder } from '../../services/adminService';
 import type { Game } from '../../types/domain';
-import { FULFILLMENT_STATUS, ORDER_STATUS, getOrderStatusLabel } from '../../utils/orderStatus';
+import { ORDER_STATUS, getOrderStatusLabel } from '../../utils/orderStatus';
 
 interface AdminActionPanelProps {
   dashboard: AdminDashboard | null;
@@ -18,12 +18,6 @@ function formatOrderTime(value?: string) {
 export function AdminActionPanel({ dashboard, orders, games }: AdminActionPanelProps) {
   const pendingPaymentOrders = orders.filter((order) => order.status === ORDER_STATUS.PENDING);
   const failedPaymentOrders = orders.filter((order) => order.status === ORDER_STATUS.PAYMENT_FAILED);
-  const paidWaitingShipmentOrders = orders.filter(
-    (order) =>
-      order.status === ORDER_STATUS.PAID &&
-      (order.fulfillmentStatus || FULFILLMENT_STATUS.PENDING_SHIPMENT) ===
-        FULFILLMENT_STATUS.PENDING_SHIPMENT
-  );
   const inactiveGames = games.filter((game) => game.isActive === false);
   const lowStockItems = dashboard?.lowStockGames?.flatMap((game) =>
     game.variants.map((variant) => ({
@@ -46,37 +40,13 @@ export function AdminActionPanel({ dashboard, orders, games }: AdminActionPanelP
         <p className="text-xs text-[#8faac0]">依照目前訂單與商品庫存即時整理。</p>
       </div>
 
-      <div className="mt-4 grid gap-3 md:grid-cols-4">
+      <div className="mt-4 grid gap-3 md:grid-cols-3">
         <StatusTile label="待付款訂單" value={pendingPaymentOrders.length + failedPaymentOrders.length} tone="warn" />
-        <StatusTile label="待出貨訂單" value={paidWaitingShipmentOrders.length} tone="info" />
         <StatusTile label="低庫存項目" value={lowStockItems.length} tone="danger" />
         <StatusTile label="未上架商品" value={inactiveGames.length} tone="muted" />
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <div className="rounded-xl border border-[#66c0f433] bg-[#122333] p-4">
-          <h3 className="text-sm font-black text-[#d8e6f3]">訂單處理</h3>
-          <div className="mt-3 space-y-3">
-            {paidWaitingShipmentOrders.length > 0 ? (
-              paidWaitingShipmentOrders.slice(0, 3).map((order) => (
-                <div key={order.id} className="rounded-md border border-[#66c0f433] bg-[#102131] p-3">
-                  <p className="text-sm font-bold text-[#d8e6f3]">訂單 {order.id.slice(0, 8)}...</p>
-                  <p className="mt-1 text-xs text-[#9eb4c8]">
-                    使用者 #{order.userId} · ${order.total.toFixed(2)} · {formatOrderTime(order.date)}
-                  </p>
-                  <p className="mt-1 text-xs font-semibold text-[#8fd1ff]">
-                    建議：確認付款後安排出貨，並更新出貨狀態。
-                  </p>
-                </div>
-              ))
-            ) : (
-              <p className="rounded-md border border-[#66c0f433] bg-[#102131] p-3 text-sm text-[#9eb4c8]">
-                目前沒有待出貨訂單。
-              </p>
-            )}
-          </div>
-        </div>
-
+      <div className="mt-5">
         <div className="rounded-xl border border-[#66c0f433] bg-[#122333] p-4">
           <h3 className="text-sm font-black text-[#d8e6f3]">商品庫存</h3>
           <div className="mt-3 space-y-3">

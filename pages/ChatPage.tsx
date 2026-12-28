@@ -1,4 +1,9 @@
+import { useBrowserSearch } from '../hooks/useBrowserSearch';
+import { useRecommendationFeedback } from '../hooks/useRecommendationFeedback';
+import { FeedbackSelect } from '../components/FeedbackSelect';
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+
 import Link from 'next/link';
 import Image from 'next/image';
 import { FaHeadset, FaPaperPlane } from 'react-icons/fa';
@@ -84,7 +89,6 @@ type OrderCare = {
   orderId: string;
   shortId: string;
   status: string;
-  fulfillmentStatus: string;
   total: string;
   items: string;
   primaryAction: string;
@@ -124,7 +128,7 @@ type ChatMessage = {
 
 const quickPrompts = [
   { label: '推薦遊戲', prompt: '推薦一款適合我的遊戲' },
-  { label: '預算 $30', prompt: '幫我找 30 美元以下的 RPG，並加入比較' },
+  { label: '比較遊戲', prompt: '幫我找 30 美元以下的 RPG，並加入比較' },
   { label: '付款方式', prompt: '怎麼付款？' },
   { label: '查詢訂單', prompt: '查詢我的訂單狀態' },
 ];
@@ -167,7 +171,14 @@ function getSupportSources(sources?: ChatSource[]) {
   return (sources || []).filter((source) => source.type !== 'catalog' || !source.gameId);
 }
 
+const BudgetPlanner = dynamic(() => import('../components/home/BudgetPlanner').then(m => m.BudgetPlanner),
+  { loading: () => <p role="status">正在開啟預算規劃…</p> });
+
 export default function ChatPage() {
+  const browserSearch = useBrowserSearch();
+  const controls = useRecommendationFeedback();
+  const [planning, setPlanning] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -208,6 +219,8 @@ export default function ChatPage() {
     const shoppingContext = conversation.current.owner === auth.Authorization ? conversation.current.context : undefined;
     conversation.current = {};
     try {
+      const browserVector = await browserSearch.encode(content);
+      if (auth.Authorization !== getAuthHeader().Authorization) return;
       const debugQuery = debugAvailable && debugEnabled ? '?debug=1' : '';
       const response = await fetch(`${getApiBaseUrl()}/chat/rag${debugQuery}`, {
         method: 'POST',
@@ -215,7 +228,7 @@ export default function ChatPage() {
           'Content-Type': 'application/json',
           ...auth,
         },
-        body: JSON.stringify({ message: content, clientProfile: buildClientPreferenceProfile(), shoppingContext }),
+        body: JSON.stringify({ message: content, browserVector, clientProfile: buildClientPreferenceProfile(), shoppingContext }),
         signal: controller.signal,
       });
 
@@ -276,19 +289,40 @@ export default function ChatPage() {
   return (
     <main data-testid="ai-chat-page" className="steam-shell min-h-screen px-4 py-5 md:px-6 md:py-6">
       <section className="mx-auto flex w-full max-w-5xl flex-col gap-4 md:gap-5">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-black text-[#d8e6f3] sm:text-3xl">
             <FaHeadset className="text-[#66c0f4]" aria-hidden />
             AI 購物助理
           </h1>
+          <button type="button" aria-expanded={planning} aria-controls="budget-planner"
+            className="rounded-md border border-zinc-600 px-3 py-2 text-sm hover:border-yellow-300"
+            onClick={() => { setOpened(true); setPlanning(!planning); }}>
+            {planning ? '返回對話' : '按預算配遊戲'}
+          </button>
         </div>
+        {!planning && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+            <button type="button" onClick={browserSearch.toggle}
+              aria-pressed={browserSearch.status === 'ready' || browserSearch.status === 'loading'}
+              className="text-sky-300 hover:underline">
+              {browserSearch.status === 'loading' ? '取消下載' :
+                browserSearch.status === 'ready' ? '關閉語意搜尋' : '開啟語意搜尋'}
+            </button>
+            <span role="status" className="text-xs">
+              {{ off: '首次下載約 158 MB', loading: '準備中，仍可使用一般搜尋',
+                ready: '語意搜尋已開啟', failed: '暫時無法開啟，仍可使用一般搜尋' }[browserSearch.status]}
+            </span>
+          </div>
+        )}
+        <div id="budget-planner" hidden={!planning}>{opened && <BudgetPlanner />}</div>
 
-        {messages.length === 1 && <div data-testid="chat-quick-prompts" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {!planning && messages.length === 1 && <div data-testid="chat-quick-prompts" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {quickPrompts.map((item) => (
             <button
               key={item.label}
               type="button"
-              onClick={() => sendMessage(item.prompt)}
+              onClick={() => sendMessage(item.label === '推薦遊戲' && getAuthHeader().Authorization
+                ? '根據我的遊戲庫推薦下一款遊戲' : item.prompt)}
               disabled={isReplying}
               className="rounded-md border border-[#66c0f433] bg-[#11202f] px-2 py-2 text-xs font-semibold text-[#d8e6f3] transition hover:bg-[#1a3044] disabled:cursor-not-allowed disabled:opacity-60"
             >
@@ -297,7 +331,7 @@ export default function ChatPage() {
           ))}
         </div>}
 
-        <div>
+        <div hidden={planning}>
           <section className="steam-panel flex h-[calc(100dvh-260px)] min-h-[500px] max-h-[720px] flex-col rounded-2xl border border-[#66c0f433] lg:h-[680px] lg:min-h-0">
             <div data-testid="chat-message-list" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 md:p-5">
               {messages.map((message) => {
@@ -349,10 +383,6 @@ export default function ChatPage() {
                               <div className="rounded border border-[#66c0f422] bg-[#132434] p-2">
                                 <p className="text-[#8faac0]">付款狀態</p>
                                 <p className="font-bold text-[#e3f0fb]">{message.orderCare.status}</p>
-                              </div>
-                              <div className="rounded border border-[#66c0f422] bg-[#132434] p-2">
-                                <p className="text-[#8faac0]">出貨狀態</p>
-                                <p className="font-bold text-[#e3f0fb]">{message.orderCare.fulfillmentStatus}</p>
                               </div>
                             </div>
                             <p className="rounded border border-[#66c0f422] bg-[#132434] p-2 text-[#9eb4c8]">
@@ -476,6 +506,7 @@ export default function ChatPage() {
                                   >
                                     查看商品
                                   </Link>
+                                  {source.gameId && <FeedbackSelect gameId={source.gameId} name={source.title} controls={controls} />}
                                 </div>
                               </div>
                             </div>
@@ -531,6 +562,7 @@ export default function ChatPage() {
                   </div>
                 </article>
               )}
+              {controls.error && <p role="alert">{controls.error}</p>}
               <div ref={messagesEndRef} />
             </div>
 

@@ -14,7 +14,7 @@ export function acceptModelReply(reply: string | null | undefined) {
 }
 
 export const customerServiceScopePattern =
-  /(商城|商品|推薦|便宜|低價|預算|遊戲|價格|庫存|版本|購物車|結帳|付款|訂單|退款|配送|出貨|帳號|登入|願望清單|客服|game|price|cart|checkout|payment|order|refund|shipping|wishlist|account|login)/i;
+  /(商城|商品|推薦|便宜|低價|預算|遊戲|價格|庫存|版本|購物車|結帳|付款|訂單|退款|遊戲庫|配送|出貨|帳號|登入|願望清單|客服|game|price|cart|checkout|payment|order|refund|shipping|wishlist|account|login)/i;
 
 export function isCustomerServiceQuestion(message: string) {
   return customerServiceScopePattern.test(message);
@@ -22,15 +22,15 @@ export function isCustomerServiceQuestion(message: string) {
 
 export function buildCustomerServiceFallbackReply(message: string, grounded: boolean) {
   if (!isCustomerServiceQuestion(message)) {
-    return '我主要能協助商城裡的商品、購物車、付款、訂單、退款、配送和帳號問題。你可以問我「推薦便宜的遊戲」或「我的訂單狀態」。';
+    return '我主要能協助商城裡的商品、購物車、付款、訂單、退款、遊戲庫和帳號問題。你可以問我「推薦便宜的遊戲」或「我的訂單狀態」。';
   }
 
   if (grounded) {
     if (/(退款|refund)/i.test(message)) {
       return '請到訂單中心打開訂單詳情，查看是否可以申請退款。退款完成後，訂單狀態會顯示「已退款」。';
     }
-    if (/(配送|出貨|shipping|delivery)/i.test(message)) {
-      return '付款完成後訂單會進入待出貨。你可以在訂單中心查看目前出貨狀態。';
+    if (/(遊戲庫|配送|出貨|shipping|delivery)/i.test(message)) {
+      return '付款完成後，遊戲會自動加入「我的遊戲庫」，不需等待出貨。';
     }
     if (/(付款|結帳|信用卡|payment|checkout|card)/i.test(message)) {
       if (/失敗|未成功|沒成功|failed/i.test(message)) {
@@ -45,9 +45,9 @@ export function buildCustomerServiceFallbackReply(message: string, grounded: boo
       return '願望清單可以收藏感興趣的商品，之後能快速回來查看價格與商品狀態。';
     }
     if (/(訂單|order)/i.test(message)) {
-      return '登入後可以到訂單中心查看訂單明細、付款狀態與出貨狀態。';
+      return '登入後可以到訂單中心查看訂單明細、付款與退款狀態。';
     }
-    return '我可以依照商店資料協助你整理商品、付款、訂單、退款、配送和帳號相關問題。';
+    return '我可以依照商店資料協助你整理商品、付款、訂單、退款、遊戲庫和帳號相關問題。';
   }
 
   return '目前 AI 暫時無法使用，但你仍然可以完成商店流程。建議先到商店選商品、加入購物車，再到訂單中心付款或查看狀態。';

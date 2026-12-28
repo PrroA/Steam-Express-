@@ -1,23 +1,11 @@
 import Link from 'next/link';
 import type { Order } from '../../types/domain';
 import {
-  FULFILLMENT_STATUS,
   ORDER_STATUS,
-  getFulfillmentStatusLabel,
   getOrderStatusLabel,
-  normalizeFulfillmentStatus,
 } from '../../utils/orderStatus';
 import { statusBadgeClass } from './statusStyles';
 
-const fulfillmentClasses = {
-  [FULFILLMENT_STATUS.PENDING_SHIPMENT]: 'bg-[#2f3b4a] text-zinc-400 border-[#9eb4c855]',
-  [FULFILLMENT_STATUS.SHIPPED]: 'bg-[#1f3550] text-[#8fd1ff] border-[#8fd1ff55]',
-  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-yellow-300 border-[#8bc53f55]',
-};
-
-function fulfillmentBadgeClass(status?: Order['fulfillmentStatus']) {
-  return fulfillmentClasses[normalizeFulfillmentStatus(status)];
-}
 
 interface OrderOperationsPanelProps {
   orders: Order[];
@@ -86,36 +74,8 @@ export function OrderOperationsPanel({
               </span>
             </p>
             <p className="mt-2 text-xs text-zinc-400">
-              出貨狀態
-              <span
-                className={`ml-2 inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${fulfillmentBadgeClass(
-                  selectedOrder?.fulfillmentStatus
-                )}`}
-              >
-                {getFulfillmentStatusLabel(selectedOrder?.fulfillmentStatus)}
-              </span>
-            </p>
-            <p className="mt-2 text-xs text-zinc-400">
               建立時間：{selectedOrder?.date ? new Date(selectedOrder.date).toLocaleString() : '時間不明'}
             </p>
-            {(selectedOrder?.customerInfo?.fullName ||
-              selectedOrder?.customerInfo?.phone ||
-              selectedOrder?.customerInfo?.contactEmail ||
-              selectedOrder?.customerInfo?.shippingAddress) && (
-              <div className="mt-3 space-y-1 border-t border-zinc-700 pt-2 text-xs text-zinc-400">
-                {selectedOrder?.customerInfo?.fullName && <p>收件人：{selectedOrder.customerInfo.fullName}</p>}
-                {selectedOrder?.customerInfo?.phone && <p>電話：{selectedOrder.customerInfo.phone}</p>}
-                {selectedOrder?.customerInfo?.contactEmail && (
-                  <p>Email：{selectedOrder.customerInfo.contactEmail}</p>
-                )}
-                {selectedOrder?.customerInfo?.shippingAddress && (
-                  <p>地址：{selectedOrder.customerInfo.shippingAddress}</p>
-                )}
-                {selectedOrder?.shippingDetails?.trackingNumber && (
-                  <p>配送追蹤：{selectedOrder.shippingDetails.trackingNumber}</p>
-                )}
-              </div>
-            )}
           </div>
 
           <div className="mt-4 grid gap-2 sm:grid-cols-2">

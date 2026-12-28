@@ -17,6 +17,7 @@ const PERSIST_KEYS: PersistKey[] = [
   'carts',
   'orders',
   'wishlists',
+  'feedback',
   'resetTokens',
   'games',
 ];

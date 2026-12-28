@@ -36,17 +36,15 @@ test('demo flow can review cart, checkout, and complete demo payment', async ({ 
   await page.evaluate((value) => localStorage.setItem('token', value), token);
   await page.goto('/cart');
 
-  await expect(page.getByText('AI 購物車檢查')).toBeVisible();
+  await expect(page.getByTestId('cart-ai-review-result')).toHaveCount(0);
   await page.getByTestId('cart-ai-review').click();
   await expect(page.getByTestId('cart-ai-review-result')).toBeVisible();
 
   await page.getByTestId('checkout-next-payment').click();
-  await page.getByTestId('checkout-full-name').fill('Demo User');
-  await page.getByTestId('checkout-phone').fill('0912345678');
+  await expect(page.getByTestId('cart-ai-review')).toHaveCount(0);
   await page.getByTestId('checkout-email').fill('demo@example.com');
-  await page.getByTestId('checkout-shipping-address').fill('Demo checkout address');
+  await expect(page.getByTestId('checkout-shipping-address')).toHaveCount(0);
   await page.getByTestId('checkout-agree').check();
-  await page.getByTestId('checkout-next-review').click();
   await page.getByTestId('checkout-submit').click();
 
   await expect(page).toHaveURL(/\/orders\?orderId=/);
@@ -71,4 +69,19 @@ test('demo flow can review cart, checkout, and complete demo payment', async ({ 
     },
     { timeout: 15_000 }
   ).toBe('paid');
+  await page.getByRole('link', { name: '查看我的遊戲庫' }).click();
+  await expect(page.locator('main a[href="/orders/' + orderId + '"]')).toBeVisible();
+  await page.goto('/game/' + game?.id);
+  await expect(page.getByRole('heading', { name: '已在遊戲庫' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '加入購物車' })).toHaveCount(0);
+  await page.getByRole('link', { name: '查看我的遊戲庫' }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  const refund = await request.post(`${getApiBaseUrl()}/orders/${orderId}/refund`, {
+    headers: authHeaders(token), data: {},
+  });
+  expect(refund.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByRole('link', { name: '逛逛商店' })).toBeVisible();
+  await page.goto('/game/' + game?.id);
+  await expect(page.getByRole('button', { name: '加入購物車' })).toBeEnabled();
 });

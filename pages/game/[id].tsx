@@ -57,6 +57,7 @@ export default function GameDetail() {
             />
             <div className="buy-side">
               <PurchasePanel
+                gameId={game.id}
                 priceInfo={priceInfo}
                 variants={game.variants}
                 selectedVariantId={selectedVariantId}

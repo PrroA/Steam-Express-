@@ -6,7 +6,6 @@ import { GameCard } from '../components/GameCard';
 import { AiRecommendationSection } from '../components/home/AiRecommendationSection';
 import { fetchGames as fetchGamesList } from '../services/storeService';
 import { usePlayer } from '../hooks/usePlayer';
-import { BudgetPlanner } from '../components/home/BudgetPlanner';
 import type { Game } from '../types/domain';
 
 
@@ -102,7 +101,6 @@ export default function Home() {
     <main className="steam-shell shop-home">
       {loading ? <div className="spot-inner animate-pulse bg-white/5" aria-hidden /> : <Carousel games={games} />}
       <section className="shop-width shop-list">
-        {games.length > 0 && <BudgetPlanner key={player.accountKey} player={player} />}
         <AiRecommendationSection
           items={hasActiveFilters ? [] : player.recommendations}
           comparedIds={comparedIds}

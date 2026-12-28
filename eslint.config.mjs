@@ -7,6 +7,7 @@ const eslintConfig = [
   {
     ignores: [
       '.next/**',
+      'public/search-runtime/**',
       'backend-build/**',
       'coverage/**',
       'node_modules/**',

@@ -1,7 +1,7 @@
 import { rememberView } from './usePlayer';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { addToCart } from '../services/cartService';
+import { addToCart, cartErrorMessage } from '../services/cartService';
 import {
   addWishlist,
   createReview,
@@ -224,9 +224,7 @@ export function useGameDetail({ id, isReady }: UseGameDetailParams): UseGameDeta
         quantity: 1,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : '未知錯誤';
-      console.error('加入購物車失敗:', message);
-      toast.error('加入購物車失敗');
+      toast.error(cartErrorMessage(error));
     }
   };
 

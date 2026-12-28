@@ -1,21 +1,9 @@
 import type { Order } from '../../types/domain';
 import {
-  FULFILLMENT_STATUS,
-  getFulfillmentStatusLabel,
   getOrderStatusLabel,
-  normalizeFulfillmentStatus,
 } from '../../utils/orderStatus';
 import { statusBadgeClass } from './statusStyles';
 
-const fulfillmentClasses = {
-  [FULFILLMENT_STATUS.PENDING_SHIPMENT]: 'bg-[#2f3b4a] text-zinc-400 border-[#9eb4c855]',
-  [FULFILLMENT_STATUS.SHIPPED]: 'bg-[#1f3550] text-[#8fd1ff] border-[#8fd1ff55]',
-  [FULFILLMENT_STATUS.DELIVERED]: 'bg-[#1f3b2a] text-yellow-300 border-[#8bc53f55]',
-};
-
-function fulfillmentBadgeClass(status?: Order['fulfillmentStatus']) {
-  return fulfillmentClasses[normalizeFulfillmentStatus(status)];
-}
 
 interface OrderListProps {
   orders: Order[];
@@ -69,16 +57,6 @@ export function OrderList({
               <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
                 <span>商品</span>
                 <span>{order.items.reduce((sum, item) => sum + (item.quantity || 0), 0)} 件</span>
-              </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-zinc-400">
-                <span>出貨</span>
-                <span
-                  className={`inline-flex rounded-md border px-2 py-0.5 font-bold ${fulfillmentBadgeClass(
-                    order.fulfillmentStatus
-                  )}`}
-                >
-                  {getFulfillmentStatusLabel(order.fulfillmentStatus)}
-                </span>
               </div>
 
               <div className="mt-3 rounded-md border border-zinc-700 bg-zinc-900 p-2 text-xs">

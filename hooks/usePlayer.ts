@@ -1,13 +1,13 @@
+import { useRecommendationFeedback } from './useRecommendationFeedback';
+import { buildPlayerPicks, type Settings, type PlayerHistory } from '../services/playerPicks';
 import { useEffect, useMemo, useState } from 'react';
-import { genreNames, tags, offer, type Genre, type PickItem } from '../backend/planner';
+import { genreNames } from '../backend/planner';
 import { parseTokenPayload, isTokenExpired, memberStorageKey } from '../utils/authToken';
 import { apiClient, authHeader } from '../services/apiClient';
 import { fetchOrders } from '../services/orderService';
 import { fetchCart } from '../services/cartService';
-import { buildAiRecommendations } from '../services/aiRecommendationService';
 import type { Game } from '../types/domain';
 
-type Settings = { enabled: boolean; favorites: Genre[]; views: number[] };
 const initial: Settings = { enabled: true, favorites: [], views: [] };
 
 function identity() {
@@ -43,12 +43,14 @@ export function rememberView(id: number) {
     );
 }
 
-const empty = { cart: [] as number[], owned: [] as number[], wishes: [] as number[] };
+const empty: PlayerHistory = { cart: [], owned: [], wishes: [] };
 
 export function usePlayer(games: Game[]) {
+  const controls = useRecommendationFeedback();
+  const { feedback, ready } = controls;
   const [account, setAccount] = useState({ key: '', token: null as string | null });
   const [settings, setSettings] = useState(initial);
-  const [history, setHistory] = useState(empty);
+  const [history, setHistory] = useState<(PlayerHistory & { owner: string }) | null>(null);
   const [warning, setWarning] = useState('');
 
   useEffect(() => {
@@ -68,18 +70,21 @@ export function usePlayer(games: Game[]) {
 
   useEffect(() => {
     const { token } = account;
-    setHistory(empty);
+    setHistory(null);
     setWarning('');
-    if (!token || !settings.enabled) return;
+    if (!token) return;
     let active = true;
     Promise.all([
       fetchCart(token),
       fetchOrders(token),
-      apiClient.get<Game[]>('/wishlist', { headers: authHeader(token) }),
+      settings.enabled
+        ? apiClient.get<Game[]>('/wishlist', { headers: authHeader(token) })
+        : Promise.resolve({ data: [] as Game[] }),
     ])
       .then(([cart, orders, wishlist]) => {
         if (active)
           setHistory({
+            owner: token,
             cart: cart.map((g) => g.id),
             owned: orders
               .filter((order) => order.status === 'paid')
@@ -88,7 +93,7 @@ export function usePlayer(games: Game[]) {
           });
       })
       .catch(() => {
-        if (active) setWarning('會員紀錄暫時無法載入，僅使用本機偏好。');
+        if (active) setWarning('暫時無法載入推薦，請稍後再試。');
       });
     return () => {
       active = false;
@@ -105,67 +110,11 @@ export function usePlayer(games: Game[]) {
     }
   }
 
-  const data = useMemo(() => {
-    const { owned, wishes, cart } = settings.enabled ? history : empty;
-    const views = settings.enabled ? settings.views : [];
-    const favorites = settings.enabled ? settings.favorites : [];
-    const signals = games.map((game) => ({
-      tags: tags(game.description),
-      weight:
-        Number(views.includes(game.id)) +
-        2 * Number(wishes.includes(game.id)) +
-        3 * Number(owned.includes(game.id)) +
-        2 * Number(cart.includes(game.id)),
-    }));
-    const interests = genreNames
-      .map((name) => ({
-        name,
-        weight: signals.reduce((sum, s) => sum + (s.tags.includes(name) ? s.weight : 0), 0),
-      }))
-      .filter((s) => s.weight)
-      .sort((a, b) => b.weight - a.weight);
-    const ranked = buildAiRecommendations({
-      games: games.filter((g) => !owned.includes(g.id) && !cart.includes(g.id)),
-      recentlyViewedGames: [],
-      limit: games.length,
-      preference: {
-        recentlyViewedIds: views,
-        wishlistIds: wishes,
-        averagePrice: 0,
-        topKeywords: [],
-      },
-    });
-    const pool: PickItem[] = [];
-    for (const { game, score, reasons } of ranked) {
-      const item = offer(game);
-      if (!item) continue;
-      const labels = tags(game.description);
-      const favorite = favorites.find((name) => labels.includes(name));
-      const related = interests.find((s) => labels.includes(s.name));
-      const reason = favorite
-        ? '符合你選的「' + favorite + '」'
-        : wishes.includes(game.id) || views.includes(game.id)
-          ? reasons[0]
-          : related
-            ? '你常關注「' + related.name + '」類遊戲'
-            : '符合預算，且目前有貨';
-      pool.push({
-        ...item,
-        reason,
-        score: score + (favorite ? 50 : 0) + Math.min(24, (related?.weight || 0) * 4),
-      });
-    }
-    pool.sort((a, b) => b.score - a.score || a.cost - b.cost);
-    const recommendations = pool
-      .filter((p) => p.score > 40)
-      .slice(0, 3)
-      .map((p) => ({
-        game: p.game,
-        score: p.score,
-        reasons: [p.reason],
-      }));
-    return { interests, pool, recommendations };
-  }, [games, settings, history]);
+  const available = Boolean(account.key) && (!account.token || (ready && history?.owner === account.token));
+  const data = useMemo(
+    () => buildPlayerPicks(available ? games : [], settings, account.token && available ? history : empty, feedback),
+    [games, settings, history, feedback, available, account.token]
+  );
 
-  return { ...data, settings, save, warning, member: !!account.token, accountKey: account.key };
+  return { ...data, controls, settings, save, warning: controls.error || warning, member: !!account.token, accountKey: account.key };
 }

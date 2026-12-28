@@ -176,37 +176,6 @@ export async function updateAdminOrderStatus(
   return response.data;
 }
 
-export async function updateAdminFulfillmentStatus(
-  orderId: string,
-  fulfillmentStatus: Order['fulfillmentStatus'],
-  token?: string | null,
-  note?: string
-): Promise<{ message: string; order: Order; userId: number }> {
-  const response = await apiClient.patch(
-    `/admin/orders/${orderId}/fulfillment-status`,
-    { fulfillmentStatus, note },
-    {
-      headers: authHeader(token),
-    }
-  );
-  return response.data;
-}
-
-export async function updateAdminShippingDetails(
-  orderId: string,
-  payload: { carrier?: string; trackingNumber?: string },
-  token?: string | null
-): Promise<{ message: string; order: Order; userId: number }> {
-  const response = await apiClient.patch(
-    `/admin/orders/${orderId}/shipping-details`,
-    payload,
-    {
-      headers: authHeader(token),
-    }
-  );
-  return response.data;
-}
-
 export async function fetchAdminDashboard(token?: string | null): Promise<AdminDashboard> {
   const response = await apiClient.get('/admin/dashboard', {
     headers: authHeader(token),

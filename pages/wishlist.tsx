@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'react-toastify';
 import { FaHeartBroken } from 'react-icons/fa';
-import { addToCart } from '../services/cartService';
+import { addToCart, cartErrorMessage } from '../services/cartService';
 import { ErrorState } from '../components/ui/PageStates';
 import { WishlistPageSkeleton } from '../components/ui/PageSkeletons';
 
@@ -84,8 +84,8 @@ export default function WishlistPage() {
       await addToCart(gameId, token);
       setWishlist((prev) => prev.filter((game) => game.id !== gameId));
       toast.success('已加入購物車。');
-    } catch {
-      toast.error('暫時無法加入購物車，請稍後再試。');
+    } catch (error) {
+      toast.error(cartErrorMessage(error));
     }
   };
 

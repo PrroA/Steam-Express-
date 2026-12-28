@@ -3,7 +3,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import type { CartItem, TypedAuthenticatedRequest } from '../../types/backend';
 import { InventoryConflict } from '../inventory';
-import { createOrder, transitionPostgresOrder } from '../prismaCheckout';
+import { checkOwnership, createOrder, transitionPostgresOrder } from '../prismaCheckout';
 import { decode } from '../prismaGameRepository';
 import { offer } from '../planner';
 import type { RouteDeps } from './types';
@@ -12,7 +12,7 @@ type Row = Awaited<ReturnType<typeof createOrder>>;
 function present(row: Row) {
   return {
     id: row.id, date: row.createdAt, status: row.status, total: row.totalCents / 100,
-    customerInfo: row.customerInfo, statusHistory: row.history, fulfillmentStatus: 'pending_shipment',
+    customerInfo: row.customerInfo, statusHistory: row.history,
     stockRestored: row.status === 'cancelled' || row.status === 'refunded',
     items: row.items.map(item => ({
       id: item.gameId, name: item.gameName, image: '', description: '',
@@ -67,10 +67,10 @@ export function registerPostgresOrders({ app, authenticate, isAdmin }: RouteDeps
           }
           const variant = game.variants?.find(v => !entry.variantId || v.id === entry.variantId);
           check(variant);
-          const found = cart.find(item => item.id === game.id && item.variantId === variant.id);
-          check((found?.quantity ?? 0) < variant.stock, '商品庫存不足。');
-          if (found) found.quantity++;
-          else cart.push({ ...game, variantId: variant.id, variantName: variant.name, price: variant.price, quantity: 1 });
+          check(!cart.some(item => item.id === game.id), '購物車已有這款遊戲。');
+          await checkOwnership(tx, id, [game.id]);
+          check(variant.stock > 0, '商品庫存不足。');
+          cart.push({ ...game, variantId: variant.id, variantName: variant.name, price: variant.price, quantity: 1 });
         }
       } else {
         const remove = req.method === 'DELETE';
@@ -79,7 +79,7 @@ export function registerPostgresOrders({ app, authenticate, isAdmin }: RouteDeps
         check(item);
         if (remove || body.quantity === 0) cart = cart.filter(i => i !== item);
         else {
-          check(Number.isSafeInteger(body.quantity) && body.quantity > 0 && item.variantId);
+          check(body.quantity === 1 && item.variantId);
           const current = await tx.gameVariant.findUnique({ where: { gameId_id: { gameId: item.id, id: item.variantId } } });
           check(current && current.stock >= body.quantity, '商品庫存不足。');
           item.quantity = body.quantity;
@@ -112,7 +112,7 @@ export function registerPostgresOrders({ app, authenticate, isAdmin }: RouteDeps
         gameId: item.id, variantId: item.variantId ?? '', quantity: item.quantity, expectedPrice: item.price,
       }));
       const info: Record<string, string> = {};
-      for (const field of ['fullName', 'phone', 'contactEmail', 'shippingAddress', 'orderNote', 'paymentMethod']) {
+      for (const field of ['contactEmail', 'orderNote', 'paymentMethod']) {
         if (typeof req.body[field] === 'string') info[field] = req.body[field].trim();
       }
       const created = await createOrder(tx, userId, lines, key, info);

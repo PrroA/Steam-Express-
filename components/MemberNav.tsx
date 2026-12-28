@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { FiUser, FiHeart, FiPackage } from 'react-icons/fi';
+import { FiGrid, FiUser, FiHeart, FiPackage } from 'react-icons/fi';
 
 const tabs = [
   { href: '/profile', label: '個人資料', Icon: FiUser },
   { href: '/wishlist', label: '願望清單', Icon: FiHeart },
+  { href: '/library', label: '我的遊戲庫', Icon: FiGrid },
   { href: '/orders', label: '我的訂單', Icon: FiPackage },
 ];
 
