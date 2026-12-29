@@ -1,3 +1,5 @@
+import { greetingPrompt, smallTalk, validGreeting } from '../backend/dialogue';
+import { getBrowserLanguageModelFactory } from '../utils/browserBuyingAdvice';
 import { useBrowserSearch } from '../hooks/useBrowserSearch';
 import { useRecommendationFeedback } from '../hooks/useRecommendationFeedback';
 import { FeedbackSelect } from '../components/FeedbackSelect';
@@ -115,6 +117,7 @@ type ShoppingAgentPlan = {
 };
 
 type ChatMessage = {
+  choices?: string[];
   id: string;
   role: 'user' | 'assistant';
   text: string;
@@ -152,6 +155,31 @@ function getSourceTypeLabel(type: ChatSource['type']) {
   return '客服說明';
 }
 
+async function browserGreeting(text: string, last?: string) {
+  const model = getBrowserLanguageModelFactory();
+  if (!model?.availability) return;
+  const generate = async () => {
+    if (await model.availability?.() !== 'available') return;
+    const session = await model.create();
+    try {
+      const reply = (await session.prompt(greetingPrompt + '\n客人：' + text)).trim();
+      if (validGreeting(reply, last)) return reply;
+    } finally {
+      session.destroy?.();
+    }
+  };
+  let timer: number | undefined;
+  try {
+    return await Promise.race([generate(), new Promise<undefined>(resolve => {
+      timer = window.setTimeout(() => resolve(undefined), 1800);
+    })]);
+  } catch {
+    return undefined;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function getAuthHeader() {
   if (typeof window === 'undefined') return {};
   const token = window.localStorage.getItem('token');
@@ -185,8 +213,7 @@ export default function ChatPage() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: '你好，我可以幫你找商品、推薦適合的遊戲，也可以在你登入後整理最近的訂單狀態。',
-      status: 'general',
+      text: '嗨！最近有想玩的遊戲嗎？',
       sources: [],
     },
   ]);
@@ -197,6 +224,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     function reset() {
+      conversation.current = {};
       setSuggestion(null);
       setNotice('');
     }
@@ -234,7 +262,9 @@ export default function ChatPage() {
   const [debugAvailable, setDebugAvailable] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const conversation = useRef<{ owner?: string; context?: ShoppingContext }>({});
+  const conversation = useRef<{
+    owner?: string; context?: ShoppingContext; dialogue?: { pending?: string; lastReply: string };
+  }>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -259,10 +289,11 @@ export default function ChatPage() {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 15000);
     const auth = getAuthHeader();
-    const shoppingContext = conversation.current.owner === auth.Authorization ? conversation.current.context : undefined;
+    const { context: shoppingContext, dialogue } = conversation.current.owner === auth.Authorization ? conversation.current : {};
     conversation.current = {};
     try {
-      const browserVector = await browserSearch.encode(content);
+      const kind = smallTalk(content.replace(/[。！!？?~～.]+$/, '').trim());
+      const browserVector = kind ? undefined : await browserSearch.encode(content);
       if (auth.Authorization !== getAuthHeader().Authorization) return;
       const debugQuery = debugAvailable && debugEnabled ? '?debug=1' : '';
       const response = await fetch(`${getApiBaseUrl()}/chat/rag${debugQuery}`, {
@@ -271,7 +302,7 @@ export default function ChatPage() {
           'Content-Type': 'application/json',
           ...auth,
         },
-        body: JSON.stringify({ message: content, browserVector, clientProfile: buildClientPreferenceProfile(), shoppingContext }),
+        body: JSON.stringify({ message: content, browserVector, clientProfile: buildClientPreferenceProfile(), shoppingContext, dialogue }),
         signal: controller.signal,
       });
 
@@ -281,7 +312,15 @@ export default function ChatPage() {
 
       const data = await response.json();
       if (auth.Authorization !== getAuthHeader().Authorization) return;
-      conversation.current = { owner: auth.Authorization, context: data.shoppingContext };
+      const casual = data.mode === 'small-talk';
+      if (casual && !data.provider && (kind === 'hello' || kind === 'thanks' || kind === 'bye')) {
+        data.reply = await browserGreeting(content, dialogue?.lastReply) || data.reply;
+        if (auth.Authorization !== getAuthHeader().Authorization) return;
+      }
+      conversation.current = {
+        owner: auth.Authorization, context: data.shoppingContext,
+        dialogue: casual ? { pending: data.pending, lastReply: data.reply } : undefined,
+      };
       const memory = parseMemory(data?.memorySuggestion);
       if (memory && auth.Authorization) setSuggestion({ memory, owner: auth.Authorization });
       const sources = Array.isArray(data?.sources) ? data.sources.slice(0, 2) : [];
@@ -305,7 +344,8 @@ export default function ChatPage() {
           id: createMessageId(),
           role: 'assistant',
           text: data?.reply || '我暫時沒有整理出答案，你可以換個方式問我商品、付款或訂單問題。',
-          status,
+          status: casual ? undefined : status,
+          choices: casual && Array.isArray(data.choices) ? data.choices : undefined,
           sources,
           comparison,
           cartReview,
@@ -396,12 +436,23 @@ export default function ChatPage() {
                           : 'border-[#66c0f433] bg-[#132434] text-[#d8e6f3]'
                       }`}
                     >
-                      {!isUser && (
+                      {!isUser && message.status && (
                         <p className="mb-1 text-[11px] font-bold tracking-[0.12em] text-[#8fb8d5]">
                           {getStatusLabel(message)}
                         </p>
                       )}
                       <p className="whitespace-pre-wrap">{message.text}</p>
+                      {message.choices && message === messages[messages.length - 1] && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {message.choices.map(choice => (
+                            <button key={choice} type="button" disabled={isReplying || saving}
+                              className="rounded-md border border-[#66c0f455] px-3 py-1 text-[#a6dafa] hover:bg-[#21415b]"
+                              onClick={() => sendMessage(choice)}>
+                              {choice}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                       {!isUser && message.agentPlan?.nextHref && (
                         <div data-testid="shopping-agent-plan" className="mt-3">

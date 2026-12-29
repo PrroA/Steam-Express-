@@ -28,6 +28,43 @@ describe('API integration', () => {
     return { status: res.status, body: payload };
   };
 
+  test('casual conversation varies and never confirms a purchase', async () => {
+    const ask = async (message, lastReply) => (await requestJson('/chat/rag', {
+      method: 'POST', body: JSON.stringify({ message, dialogue: { lastReply } }),
+    })).body;
+    const first = await ask('嗨');
+    expect(first).toMatchObject({ mode: 'small-talk', sources: [], grounded: false });
+    expect((await ask('嗨！', first.reply)).reply).not.toBe(first.reply);
+    for (const message of ['謝謝', '你是誰', '拜拜', '算了', '好啊']) {
+      expect(await ask(message)).toMatchObject({ mode: 'small-talk', sources: [] });
+    }
+    expect((await ask('嗨，如何退款？')).mode).not.toBe('small-talk');
+  });
+
+  test('short answers resolve the latest question and respect budget', async () => {
+    let last = {};
+    const ask = async message => {
+      last = (await requestJson('/chat/rag', { method: 'POST', body: JSON.stringify({
+        message, dialogue: { pending: last.pending }, shoppingContext: last.shoppingContext,
+      }) })).body;
+      return last;
+    };
+    expect((await ask('最近不知道玩什麼')).choices).toEqual(['輕鬆休閒', '挑戰操作', '沉浸劇情']);
+    expect((await ask('挑戰操作')).sources.length).toBeGreaterThan(0);
+    expect((await ask('太難了')).pending).toBe('easy');
+    const easy = await ask('好啊');
+    expect(easy.sources.length).toBeGreaterThan(0);
+    expect(easy.shoppingContext.preferences).toContain('難度可調');
+    await ask('先不要');
+    expect((await ask('今天好累')).pending).toBe('relax');
+    expect((await ask('好啊')).sources.length).toBeGreaterThan(0);
+    expect((await ask('太貴了')).pending).toBe('budget');
+    const cheaper = await ask('$20');
+    expect(cheaper.shoppingContext.preferences).toContain('輕鬆休閒');
+    expect(cheaper.sources.length).toBeGreaterThan(0);
+    expect(cheaper.sources.every(s => Number(s.price.slice(1)) <= 20)).toBe(true);
+  });
+
   test('assistant memory is opt-in, private, applied to recommendations and removable', async () => {
     const path = '/assistant-memory';
     expect((await requestJson(path)).status).toBe(401);

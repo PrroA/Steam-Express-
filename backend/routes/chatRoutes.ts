@@ -1,3 +1,4 @@
+import { clarify, greetingPrompt, smallTalk, validGreeting, variedLine, vague } from '../dialogue';
 import { selectCatalogTool } from '../catalogTools';
 import { browserScores } from '../browserSearch';
 import { purchaseConflict } from '../digitalPurchase';
@@ -106,9 +107,10 @@ const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:7b-instruct';
 const OPENAI_CHAT_MODEL = process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini';
 
 
-async function queryOllama(messages: ChatMessage[], temperature = 0.4): Promise<string | null> {
+async function queryOllama(messages: ChatMessage[], temperature = 0.4, timeout?: number): Promise<string | null> {
   try {
     const response = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -128,6 +130,7 @@ async function queryOllama(messages: ChatMessage[], temperature = 0.4): Promise<
 }
 
 async function queryAssistant({
+  timeout,
   openaiClient,
   messages,
   temperature = 0.4,
@@ -135,6 +138,7 @@ async function queryAssistant({
   openaiClient: RouteDeps['openaiClient'];
   messages: ChatMessage[];
   temperature?: number;
+  timeout?: number;
 }): Promise<{ reply: string; provider: 'openai' | 'ollama' } | null> {
   if (process.env.NODE_ENV === 'test') return null;
   if (openaiClient) {
@@ -143,7 +147,7 @@ async function queryAssistant({
         model: OPENAI_CHAT_MODEL,
         temperature,
         messages,
-      });
+      }, timeout ? { timeout, maxRetries: 0 } : undefined);
       const reply = completion.choices?.[0]?.message?.content?.trim();
       if (reply && acceptModelReply(reply)) return { reply, provider: 'openai' };
       if (reply) return null;
@@ -155,7 +159,7 @@ async function queryAssistant({
     }
   }
 
-  const localReply = await queryOllama(messages, temperature);
+  const localReply = await queryOllama(messages, temperature, timeout);
   if (localReply && acceptModelReply(localReply)) return { reply: localReply, provider: 'ollama' };
 
   return null;
@@ -722,7 +726,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     if (db && req.headers.authorization) return authenticate(req, res, next);
     next();
   }, async (req: TypedRequest<GptReplyBody>, res: Response) => {
-    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    let message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
     if (!message) {
       return res.status(400).json({ error: '請輸入想詢問的內容。' });
     }
@@ -773,9 +777,38 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     const hasClientSignals = hasClientPreferenceSignals(clientProfile);
     const debugEnabled = shouldIncludeRagDebug(req);
 
-    const follow = parseFollowUp(message);
     const previous = readContext(req.body?.shoppingContext);
-    const filters = previous && !wantsLibraryRecommendations(message) && refineShopping(message, previous);
+    const text = message.replace(/[。！!？?~～.]+$/, '').trim();
+    const kind = smallTalk(text);
+    if (kind) {
+      const last = req.body.dialogue?.lastReply;
+      const generated = kind === 'hello' || kind === 'thanks' || kind === 'bye'
+        ? await queryAssistant({ openaiClient, temperature: 0.85, timeout: 2500, messages: [
+            { role: 'system', content: greetingPrompt },
+            { role: 'user', content: text },
+          ] }) : null;
+      const useModel = generated && validGreeting(generated.reply, last);
+      return res.json({
+        reply: useModel ? generated.reply : variedLine(kind, last),
+        provider: useModel ? generated.provider : undefined,
+        mode: 'small-talk', grounded: false, sources: [],
+        shoppingContext: kind === 'bye' || kind === 'decline' ? undefined : previous,
+      });
+    }
+    let savedPreference: ReturnType<typeof parseMemory> | undefined;
+    if (vague.test(text) && user && user.username !== 'demo_user') {
+      try {
+        savedPreference = parseMemory(db ? await db.assistantMemory.findUnique({ where: { userId: user.id } })
+          : readAssistantMemory(user.id));
+      } catch { savedPreference = null; }
+      if (savedPreference) message = '推薦一款遊戲';
+    }
+    const turn = !savedPreference && clarify(text, req.body.dialogue, previous);
+    if (turn && turn.reply) return res.json({
+      ...turn, mode: 'small-talk', grounded: false, sources: [], shoppingContext: previous,
+    });
+    const follow = parseFollowUp(message);
+    const filters = (turn && turn.filters) || (previous && !wantsLibraryRecommendations(message) && refineShopping(message, previous));
     if (filters) {
       const { budget, preferences } = filters;
       const beginner = preferences.some(term => /新手|入門/.test(term));
@@ -1064,9 +1097,9 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       let memorySuggestion: Memory | null = null;
       if (user && user.username !== 'demo_user') {
         try {
-          const saved = db
+          const saved = savedPreference ?? (db
             ? await db.assistantMemory.findUnique({ where: { userId: user.id } })
-            : readAssistantMemory(user.id);
+            : readAssistantMemory(user.id));
           const memory = parseMemory(saved);
           remembered = rememberedCriteria(message, memory);
           if (candidate) memorySuggestion = proposeMemory(candidate, memory);

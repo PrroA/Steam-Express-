@@ -1,6 +1,8 @@
 import type { Game, ShoppingContext } from '../types/backend';
+import { beginnerScore } from './gameKnowledge';
 
 const preferencePatterns = [
+  /輕鬆休閒|挑戰操作|難度可調/,
   /RPG|角色扮演/i, /開放世界/i, /劇情|故事/, /生存|恐怖/, /新手|入門/, /不要恐怖|不想玩恐怖/,
 ];
 
@@ -48,6 +50,9 @@ export function parseFollowUp(message: string) {
 export function matchesPreferences(game: Game, preferences: string[]) {
   const text = game.name + ' ' + game.description;
   return preferences.every(term => {
+    if (term === '難度可調') return beginnerScore(game) > 0;
+    if (term === '輕鬆休閒') return /放鬆|休閒|沒有即時操作壓力/.test(text);
+    if (term === '挑戰操作') return beginnerScore(game) < 0 || /高難度|精準跳躍/.test(text);
     if (/RPG|角色扮演/i.test(term)) return /rpg|角色扮演/i.test(text);
     if (/開放世界/.test(term)) return /open[- ]world|開放世界/i.test(text);
     if (/劇情|故事/.test(term)) return /story|劇情|故事/i.test(text);
