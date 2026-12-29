@@ -13,6 +13,7 @@ enum Role {
 }
 
 model User {
+  conversations        ChatHistory[]
   assistantMemory      AssistantMemory?
   sessionVersion       Int       @default(0) @map("session_version")
   resetDigest          String?   @unique @map("reset_digest")
@@ -35,6 +36,19 @@ model User {
   defaultPaymentMethod String?   @map("default_payment_method")
 
   @@map("users")
+}
+
+model ChatHistory {
+  id        String   @id
+  userId    Int      @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  version   Int      @default(1)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  payload   String
+
+  @@index([userId, updatedAt])
+  @@map("chat_history")
 }
 
 model AssistantMemory {

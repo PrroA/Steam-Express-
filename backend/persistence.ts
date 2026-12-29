@@ -35,6 +35,12 @@ if (dbFilePath !== ':memory:') {
 const db = new BetterSqlite3(dbFilePath);
 db.pragma('journal_mode = WAL');
 db.exec(`
+  CREATE TABLE IF NOT EXISTS chat_history (
+    id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL, payload TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS chat_owner_time ON chat_history(user_id, updated_at);
+
   CREATE TABLE IF NOT EXISTS app_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -59,6 +65,26 @@ db.exec(`
     payload TEXT NOT NULL
   );
 `);
+
+export const sqliteHistory = {
+  list(userId: number) {
+    return db.prepare('SELECT id, title, version FROM chat_history WHERE user_id = ? ORDER BY updated_at DESC').all(userId);
+  },
+  get(userId: number, id: string) {
+    return db.prepare('SELECT id, title, version, payload FROM chat_history WHERE user_id = ? AND id = ?').get(userId, id);
+  },
+  create(row: { id: string; userId: number; title: string; updatedAt: Date; payload: string }) {
+    db.prepare('INSERT INTO chat_history(id, user_id, title, updated_at, payload) VALUES (?, ?, ?, ?, ?)')
+      .run(row.id, row.userId, row.title, row.updatedAt.toISOString(), row.payload);
+  },
+  update(userId: number, id: string, version: number, payload: string, updatedAt: Date) {
+    return db.prepare('UPDATE chat_history SET payload = ?, updated_at = ?, version = version + 1 WHERE user_id = ? AND id = ? AND version = ?')
+      .run(payload, updatedAt.toISOString(), userId, id, version).changes;
+  },
+  remove(userId: number, id: string) {
+    return db.prepare('DELETE FROM chat_history WHERE user_id = ? AND id = ?').run(userId, id).changes;
+  },
+};
 
 const readStmt = db.prepare('SELECT value FROM app_state WHERE key = ?');
 const clearMemory = db.prepare('DELETE FROM app_state WHERE key = ?');

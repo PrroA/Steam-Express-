@@ -12,7 +12,9 @@ import Image from 'next/image';
 import { FaHeadset, FaPaperPlane, FaStop, FaRedo } from 'react-icons/fa';
 import { readChatStream } from '../utils/readChatStream';
 import { buildClientPreferenceProfile } from '../utils/aiPreferenceProfile';
-import type { ShoppingContext } from '../types/backend';
+import type { ResumeChat } from '../types/chatHistory';
+import { useChatHistory } from '../hooks/useChatHistory';
+import { FaHistory, FaPlus, FaTrashAlt } from 'react-icons/fa';
 
 function getApiBaseUrl() {
   if (process.env.NEXT_PUBLIC_API_BASE_URL) {
@@ -204,24 +206,21 @@ function getSupportSources(sources?: ChatSource[]) {
 const BudgetPlanner = dynamic(() => import('../components/home/BudgetPlanner').then(m => m.BudgetPlanner),
   { loading: () => <p role="status">正在開啟預算規劃…</p> });
 
+const welcome: ChatMessage = { id: 'welcome', role: 'assistant', text: '嗨！最近有想玩的遊戲嗎？' };
+
 export default function ChatPage() {
   const browserSearch = useBrowserSearch();
   const controls = useRecommendationFeedback();
   const [planning, setPlanning] = useState(false);
   const [opened, setOpened] = useState(false);
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: '嗨！最近有想玩的遊戲嗎？',
-      sources: [],
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([welcome]);
+  const [showHistory, setShowHistory] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
   const [preview, setPreview] = useState('');
   const active = useRef<AbortController | null>(null);
-  const retry = useRef<{ text: string; before: typeof conversation.current } | null>(null);
+  const conversation = useRef<ResumeChat & { owner?: string }>({});
+  const retry = useRef<{ text: string; before: typeof conversation.current; saved: boolean } | null>(null);
   const cancel = () => {
     active.current?.abort();
     active.current = null;
@@ -232,25 +231,21 @@ export default function ChatPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    function reset() {
-      cancel();
-      retry.current = null;
-      conversation.current = {};
-      setSuggestion(null);
-      setNotice('');
-    }
-    function changed(event: StorageEvent) {
-      if (!event.key || event.key === 'token') reset();
-    }
-    window.addEventListener('storage', changed);
-    window.addEventListener('auth-user-updated', reset);
-    return () => {
-      active.current?.abort();
-      active.current = null;
-      window.removeEventListener('storage', changed);
-      window.removeEventListener('auth-user-updated', reset);
-    };
+  const history = useChatHistory(data => {
+    cancel();
+    retry.current = null;
+    conversation.current = { owner: getAuthHeader().Authorization, context: data?.context, dialogue: data?.dialogue };
+    setInput('');
+    setSuggestion(null);
+    setNotice('');
+    setMessages(data ? data.turns.flatMap<ChatMessage>((turn, i) => [
+      { id: 'q-' + i, role: 'user', text: turn.question },
+      { id: 'a-' + i, role: 'assistant', text: turn.reply },
+    ]) : [welcome]);
+  });
+  useEffect(() => () => {
+    active.current?.abort();
+    active.current = null;
   }, []);
 
   async function remember() {
@@ -276,9 +271,6 @@ export default function ChatPage() {
   const [debugAvailable, setDebugAvailable] = useState(false);
   const [debugEnabled, setDebugEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const conversation = useRef<{
-    owner?: string; context?: ShoppingContext; dialogue?: { pending?: string; lastReply: string };
-  }>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -292,12 +284,13 @@ export default function ChatPage() {
 
   const sendMessage = async (text?: string, regenerate = false) => {
     const content = (text ?? input).trim();
-    if (!content || active.current || saving) return;
+    if (!content || active.current || saving || history.busy) return;
     const auth = getAuthHeader();
     const before = regenerate ? retry.current?.before : conversation.current;
     if (regenerate && (!before || before.owner !== auth.Authorization)) return;
     const { context: shoppingContext, dialogue } = before?.owner === auth.Authorization ? before ?? {} : {};
-    retry.current = { text: content, before: { owner: auth.Authorization, context: shoppingContext, dialogue } };
+    const replace = regenerate && !!retry.current?.saved;
+    retry.current = { text: content, before: { owner: auth.Authorization, context: shoppingContext, dialogue }, saved: replace };
     setSuggestion(null);
     setNotice('');
 
@@ -374,6 +367,11 @@ export default function ChatPage() {
           debug: data?.debug,
         },
       ]);
+      if (history.enabled && data.reply) {
+        setIsReplying(false);
+        const saved = await history.append({ question: content, reply: data.reply }, conversation.current, replace);
+        if (current() && retry.current && saved) retry.current.saved = true;
+      }
     } catch {
       if (!current()) return;
       setMessages((previous) => [
@@ -412,6 +410,16 @@ export default function ChatPage() {
         </div>
         {!planning && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+            {history.enabled && (
+              <button type="button" className="flex items-center gap-2 p-2 hover:text-white"
+                aria-expanded={showHistory} aria-controls="chat-history" onClick={() => setShowHistory(!showHistory)}>
+                <FaHistory aria-hidden /> 對話紀錄
+              </button>
+            )}
+            <button type="button" disabled={history.busy || saving || isReplying} title="新增對話" aria-label="新增對話"
+              className="p-2 text-sky-300 hover:text-white" onClick={() => history.open(null)}>
+              <FaPlus aria-hidden />
+            </button>
             <button type="button" onClick={browserSearch.toggle}
               aria-pressed={browserSearch.status === 'ready' || browserSearch.status === 'loading'}
               className="text-sky-300 hover:underline">
@@ -433,7 +441,7 @@ export default function ChatPage() {
               type="button"
               onClick={() => sendMessage(item.label === '推薦遊戲' && getAuthHeader().Authorization
                 ? '根據我的遊戲庫推薦下一款遊戲' : item.prompt)}
-              disabled={isReplying}
+              disabled={isReplying || history.busy}
               className="rounded-md border border-[#66c0f433] bg-[#11202f] px-2 py-2 text-xs font-semibold text-[#d8e6f3] transition hover:bg-[#1a3044] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {item.label}
@@ -442,7 +450,25 @@ export default function ChatPage() {
         </div>}
 
         <div hidden={planning}>
-          <section className="steam-panel flex h-[calc(100dvh-260px)] min-h-[500px] max-h-[720px] flex-col rounded-2xl border border-[#66c0f433] lg:h-[680px] lg:min-h-0">
+          {history.error && <p role="alert" className="mb-2 text-sm text-amber-200">{history.error}</p>}
+          <div className="flex flex-col gap-3 md:flex-row">
+          {history.enabled && showHistory && (
+            <aside id="chat-history" aria-label="對話紀錄" className="max-h-48 overflow-y-auto md:max-h-[680px] md:w-56 md:shrink-0">
+              {!history.threads.length && <p className="p-2 text-sm text-slate-300">{history.busy ? '讀取中…' : '還沒有對話紀錄'}</p>}
+              {history.threads.map(thread => (
+                <div key={thread.id} className={'flex items-center rounded-md text-sm hover:bg-[#193249] ' +
+                  (thread.id === history.selected?.id ? 'bg-[#21415b] text-white' : 'text-slate-300')}>
+                  <button type="button" title={thread.title} disabled={history.busy || saving || isReplying}
+                    aria-current={thread.id === history.selected?.id ? 'true' : undefined}
+                    className="min-w-0 flex-1 truncate p-3 text-left" onClick={() => history.open(thread)}>{thread.title}</button>
+                  <button type="button" title="刪除對話" aria-label={'刪除對話：' + thread.title}
+                    disabled={history.busy || saving || isReplying} onClick={() => history.remove(thread)}
+                    className="p-3 hover:text-red-300"><FaTrashAlt aria-hidden /></button>
+                </div>
+              ))}
+            </aside>
+          )}
+          <section className="steam-panel flex min-w-0 grow h-[calc(100dvh-260px)] min-h-[500px] max-h-[720px] flex-col rounded-2xl border border-[#66c0f433] lg:h-[680px] lg:min-h-0">
             <div data-testid="chat-message-list" className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 md:p-5">
               {messages.map((message) => {
                 const isUser = message.role === 'user';
@@ -470,7 +496,7 @@ export default function ChatPage() {
                       {message.choices && message === messages[messages.length - 1] && (
                         <div className="mt-2 flex flex-wrap gap-2">
                           {message.choices.map(choice => (
-                            <button key={choice} type="button" disabled={isReplying || saving}
+                            <button key={choice} type="button" disabled={isReplying || saving || history.busy}
                               className="rounded-md border border-[#66c0f455] px-3 py-1 text-[#a6dafa] hover:bg-[#21415b]"
                               onClick={() => sendMessage(choice)}>
                               {choice}
@@ -684,7 +710,7 @@ export default function ChatPage() {
                 </article>
               )}
               {!isReplying && retry.current && (
-                <button type="button" disabled={saving} title="重新生成" aria-label="重新生成"
+                <button type="button" disabled={saving || history.busy} title="重新生成" aria-label="重新生成"
                   className="p-2 text-[#a6dafa] hover:text-white"
                   onClick={() => sendMessage(retry.current?.text, true)}>
                   <FaRedo aria-hidden />
@@ -725,7 +751,7 @@ export default function ChatPage() {
                     cancel();
                     setNotice('已停止回覆。');
                   }}
-                  disabled={!isReplying && (!input.trim() || saving)}
+                  disabled={!isReplying && (!input.trim() || saving || history.busy)}
                   className="steam-btn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md p-0 text-sm disabled:cursor-not-allowed disabled:opacity-60 sm:h-auto sm:w-auto sm:gap-2 sm:px-4 sm:py-3"
                 >
                   {isReplying ? <FaStop aria-hidden /> : <FaPaperPlane aria-hidden />}
@@ -734,6 +760,7 @@ export default function ChatPage() {
               </div>
             </div>
           </section>
+          </div>
 
             {debugAvailable && (
               <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#8bc53f55] bg-[#102217] p-3 text-xs text-[#d6edce]">

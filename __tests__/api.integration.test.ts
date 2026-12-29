@@ -28,6 +28,50 @@ describe('API integration', () => {
     return { status: res.status, body: payload };
   };
 
+  test('history isolates members, resumes prompts and rejects stale updates', async () => {
+    const path = '/chat/history';
+    const member = async suffix => {
+      const body = JSON.stringify({ username: 'history_' + suffix + Date.now(), password: 'Password1!' });
+      await requestJson('/register', { method: 'POST', body });
+      const login = await requestJson('/login', { method: 'POST', body });
+      return { Authorization: 'Bearer ' + login.body.token };
+    };
+    const headers = await member('a');
+    const other = await member('b');
+    const post = (url, data, auth = headers) => requestJson(url, {
+      method: 'POST', headers: auth, body: JSON.stringify(data),
+    });
+    expect((await requestJson(path)).status).toBe(401);
+    const demo = await post('/demo-login', {});
+    expect((await requestJson(path, { headers: { Authorization: 'Bearer ' + demo.body.token } })).status).toBe(403);
+    const turn = { question: '今天好累', reply: '想放鬆嗎？', dialogue: { pending: 'relax' } };
+    expect((await post(path, { question: '還沒回覆' })).status).toBe(400);
+    const created = await post(path, { ...turn, owner: 'secret', userId: 1, debug: 'secret' });
+    expect(created.status).toBe(201);
+    const url = path + '/' + created.body.id;
+    expect((await requestJson(path, { headers })).body).toEqual([created.body]);
+    expect((await requestJson(path, { headers: other })).body).toEqual([]);
+    expect((await requestJson(url, { headers: other })).status).toBe(404);
+    expect((await post(url, { ...turn, version: 1 }, other)).status).toBe(404);
+    expect((await requestJson(url, { method: 'DELETE', headers: other })).status).toBe(404);
+    const restored = (await requestJson(url, { headers })).body;
+    expect(JSON.stringify(restored)).not.toContain('secret');
+    expect(restored.title).toBe(turn.question);
+    const continued = await post('/chat/rag', { message: '好啊', dialogue: restored.dialogue });
+    expect(continued.body.shoppingContext.preferences).toContain('輕鬆休閒');
+    const next = { question: '好啊', reply: continued.body.reply, context: continued.body.shoppingContext, version: 1 };
+    expect((await post(url, next)).body.version).toBe(2);
+    expect((await post(url, next)).status).toBe(409);
+    expect((await post(url, { ...next, replace: true, version: 2, reply: '換一款' })).body.version).toBe(3);
+    const updated = (await requestJson(url, { headers })).body;
+    expect(updated.turns).toHaveLength(2);
+    expect(updated.turns[1].reply).toBe('換一款');
+    expect(updated.context).toEqual(next.context);
+    expect((await requestJson(url, { method: 'DELETE', headers })).status).toBe(204);
+    expect((await requestJson(url, { headers })).status).toBe(404);
+    expect((await post(url, next)).status).toBe(404);
+  });
+
   test('SSE preserves final reply and blocks replay of shopping actions', async () => {
     const ask = async (body, path = '/chat/rag/stream') => {
       const res = await fetch(baseUrl + path, {

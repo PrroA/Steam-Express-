@@ -8,6 +8,7 @@ import type { RegisterRoutesDeps } from '../types/backend';
 import { registerAuthRoutes } from './routes/authRoutes';
 import { registerStoreRoutes } from './routes/storeRoutes';
 import { registerOrderRoutes } from './routes/orderRoutes';
+import { registerHistory } from './routes/chatHistory';
 import { registerChatRoutes } from './routes/chatRoutes';
 
 function registerRoutes(deps: RegisterRoutesDeps) {
@@ -22,11 +23,13 @@ function registerRoutes(deps: RegisterRoutesDeps) {
     registerStoreRoutes(pg, catalog, members);
     registerPostgresOrders(pg, db);
     registerChatRoutes(pg, db);
+    registerHistory(pg, db);
   } else if (mode === 'sqlite') {
     registerAuthRoutes(deps);
     registerStoreRoutes(deps, createStateGameRepository(deps.state.games, () => persistState(deps.state)));
     registerOrderRoutes(deps);
     registerChatRoutes(deps);
+    registerHistory(deps);
   } else throw new Error('Invalid STORE_DB');
 }
 

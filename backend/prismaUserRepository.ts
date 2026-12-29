@@ -27,7 +27,7 @@ export function createPrismaUserRepository(db: PrismaClient, secret: string) {
     if (typeof claims === 'string' || !Number.isSafeInteger(claims.id)) return expired();
     try {
       const user = await db.user.findUnique({ where: { id: claims.id },
-        select: { id: true, username: true, role: true, sessionVersion: true } });
+        select: { id: true, username: true, role: true, sessionVersion: true, isDemo: true } });
       if (!user || claims.version !== user.sessionVersion) return expired();
       Object.assign(req, { user });
       next();
