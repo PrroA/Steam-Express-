@@ -1,4 +1,5 @@
 import { clarify, greetingPrompt, smallTalk, validGreeting, variedLine, vague } from '../dialogue';
+import { createChatStream, streamAnswer, type ChatStream } from '../chatStream';
 import { selectCatalogTool } from '../catalogTools';
 import { browserScores } from '../browserSearch';
 import { purchaseConflict } from '../digitalPurchase';
@@ -130,6 +131,7 @@ async function queryOllama(messages: ChatMessage[], temperature = 0.4, timeout?:
 }
 
 async function queryAssistant({
+  stream,
   timeout,
   openaiClient,
   messages,
@@ -139,8 +141,12 @@ async function queryAssistant({
   messages: ChatMessage[];
   temperature?: number;
   timeout?: number;
+  stream?: ChatStream;
 }): Promise<{ reply: string; provider: 'openai' | 'ollama' } | null> {
   if (process.env.NODE_ENV === 'test') return null;
+  if (stream) return streamAnswer(stream, openaiClient, messages, temperature, {
+    model: OPENAI_CHAT_MODEL, localModel: OLLAMA_MODEL, base: OLLAMA_BASE_URL, timeout,
+  });
   if (openaiClient) {
     try {
       const completion = await openaiClient.chat.completions.create({
@@ -425,6 +431,7 @@ function buildShoppingAgentPlan(
 }
 
 async function polishRecommendationReply({
+  stream,
   openaiClient,
   message,
   recommendation,
@@ -432,9 +439,11 @@ async function polishRecommendationReply({
   openaiClient: RouteDeps['openaiClient'];
   message: string;
   recommendation: RecommendationResult;
+  stream?: ChatStream;
 }) {
   if (!recommendation.sources.length) return null;
   const result = await queryAssistant({
+    stream,
     openaiClient,
     temperature: 0.35,
     messages: [
@@ -722,7 +731,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
   });
 
   const shared = state;
-  app.post('/chat/rag', (req, res, next) => {
+  app.post(['/chat/rag', '/chat/rag/stream'], (req, res, next) => {
     if (db && req.headers.authorization) return authenticate(req, res, next);
     next();
   }, async (req: TypedRequest<GptReplyBody>, res: Response) => {
@@ -748,6 +757,9 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       }
     }
     const startedAt = Date.now();
+    const stream = req.path.endsWith('/stream') || req.get('accept') === 'text/event-stream'
+      ? createChatStream(res) : undefined;
+    if (res.destroyed) return;
     const originalJson = res.json.bind(res);
     res.json = ((payload: unknown) => {
       if (res.statusCode < 400 && payload && typeof payload === 'object') {
@@ -771,7 +783,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
           message,
         });
       }
-      return originalJson(payload);
+      return stream ? stream.finish(payload) : originalJson(payload);
     }) as typeof res.json;
     const clientProfile = req.body?.clientProfile;
     const hasClientSignals = hasClientPreferenceSignals(clientProfile);
@@ -783,7 +795,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     if (kind) {
       const last = req.body.dialogue?.lastReply;
       const generated = kind === 'hello' || kind === 'thanks' || kind === 'bye'
-        ? await queryAssistant({ openaiClient, temperature: 0.85, timeout: 2500, messages: [
+        ? await queryAssistant({ stream, openaiClient, temperature: 0.85, timeout: 2500, messages: [
             { role: 'system', content: greetingPrompt },
             { role: 'user', content: text },
           ] }) : null;
@@ -893,6 +905,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       const sources = [createCatalogSource(game, 0)];
       const shoppingContext = { ...previous, focusedId: id };
       if (follow.kind === 'cart') {
+        if (req.body.regenerate) return clarify('請重新確認要加入購物車的商品。');
         const variant = game.variants?.find(v => v.stock > 0 && toPrice(v.price) === getGameLowestPrice(game));
         if (!variant || previous.prices[gameIds.indexOf(id)] !== sources[0].price ||
             toPrice(variant.price) !== getGameLowestPrice(game) ||
@@ -931,7 +944,8 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       ['service', 'recommendation', 'search', 'decision'].includes(classified)
       ? detectMemory(message) : null;
     const original = candidate ? 'recommendation' : classified;
-    const tool = await selectCatalogTool(original, message, mentioned.length, openaiClient);
+    const tool = await selectCatalogTool(original, message, mentioned.length, openaiClient, stream?.signal);
+    if (res.destroyed) return;
     const toolInfo = tool ? { tool: tool.name, provider: tool.provider } : {};
     const intent = candidate ? 'recommendation' : tool?.name === 'compare_games' ? 'comparison'
       : tool?.name === 'search_games' ? 'search'
@@ -1026,6 +1040,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     }
 
     if (intent === 'shopping-agent') {
+      if (req.body.regenerate) return res.json({ mode: 'clarification', grounded: false, sources: [], reply: '請重新確認要進行的操作。' });
       const agent = buildShoppingAgentPlan(state, message, user, clientProfile);
       if (!(await saveActions(agent.agentPlan.steps))) return;
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
@@ -1062,7 +1077,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
     const { scores } = route;
     if (route.intent === 'search') {
       const search = buildProductSearch(state, message, user, clientProfile, scores, route.candidates);
-      const polished = tool ? null : await polishRecommendationReply({ openaiClient, message, recommendation: search });
+      const polished = tool ? null : await polishRecommendationReply({ stream, openaiClient, message, recommendation: search });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
         reply: polished?.reply || search.reply,
@@ -1078,7 +1093,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
 
     if (intent === 'decision') {
       const decision = buildProductDecision(state, message, user, clientProfile, scores);
-      const polished = tool ? null : await polishRecommendationReply({ openaiClient, message, recommendation: decision });
+      const polished = tool ? null : await polishRecommendationReply({ stream, openaiClient, message, recommendation: decision });
       const debugMatches = debugEnabled ? retrieveRagContext(state, message, 4) : [];
       return res.json({
         reply: polished?.reply || decision.reply,
@@ -1109,7 +1124,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       }
       const criteria = remembered ? message + ' ' + remembered : message;
       const recommendation = buildRecommendation(state, criteria, user, clientProfile, scores);
-      const polished = tool ? null : await polishRecommendationReply({ openaiClient, message, recommendation });
+      const polished = tool ? null : await polishRecommendationReply({ stream, openaiClient, message, recommendation });
       const library = wantsLibraryRecommendations(message);
       const prefix = (library ? describeLibrary(state, user) + '\n' : '') +
         (remembered ? '已套用你的偏好：' + remembered + '。\n' : '');
@@ -1153,6 +1168,7 @@ export function registerChatRoutes({ app, state, openaiClient, secretKey, authen
       .join('\n');
 
     const result = await queryAssistant({
+      stream,
       openaiClient,
       temperature: grounded ? 0.2 : 0.35,
       messages: [

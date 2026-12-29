@@ -244,6 +244,7 @@ export interface ShoppingContext {
 }
 
 export interface GptReplyBody {
+  regenerate?: boolean;
   dialogue?: { pending?: string; lastReply?: string };
   browserVector?: number[];
   shoppingContext?: ShoppingContext;

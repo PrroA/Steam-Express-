@@ -9,7 +9,8 @@ import dynamic from 'next/dynamic';
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { FaHeadset, FaPaperPlane } from 'react-icons/fa';
+import { FaHeadset, FaPaperPlane, FaStop, FaRedo } from 'react-icons/fa';
+import { readChatStream } from '../utils/readChatStream';
 import { buildClientPreferenceProfile } from '../utils/aiPreferenceProfile';
 import type { ShoppingContext } from '../types/backend';
 
@@ -218,12 +219,23 @@ export default function ChatPage() {
     },
   ]);
   const [isReplying, setIsReplying] = useState(false);
+  const [preview, setPreview] = useState('');
+  const active = useRef<AbortController | null>(null);
+  const retry = useRef<{ text: string; before: typeof conversation.current } | null>(null);
+  const cancel = () => {
+    active.current?.abort();
+    active.current = null;
+    setPreview('');
+    setIsReplying(false);
+  };
   const [suggestion, setSuggestion] = useState<{ memory: Memory; owner: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
     function reset() {
+      cancel();
+      retry.current = null;
       conversation.current = {};
       setSuggestion(null);
       setNotice('');
@@ -234,6 +246,8 @@ export default function ChatPage() {
     window.addEventListener('storage', changed);
     window.addEventListener('auth-user-updated', reset);
     return () => {
+      active.current?.abort();
+      active.current = null;
       window.removeEventListener('storage', changed);
       window.removeEventListener('auth-user-updated', reset);
     };
@@ -269,53 +283,59 @@ export default function ChatPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, preview]);
 
   useEffect(() => {
     inputRef.current?.focus();
     setDebugAvailable(isLocalHost());
   }, []);
 
-  const sendMessage = async (text?: string) => {
+  const sendMessage = async (text?: string, regenerate = false) => {
     const content = (text ?? input).trim();
-    if (!content || isReplying || saving) return;
+    if (!content || active.current || saving) return;
+    const auth = getAuthHeader();
+    const before = regenerate ? retry.current?.before : conversation.current;
+    if (regenerate && (!before || before.owner !== auth.Authorization)) return;
+    const { context: shoppingContext, dialogue } = before?.owner === auth.Authorization ? before ?? {} : {};
+    retry.current = { text: content, before: { owner: auth.Authorization, context: shoppingContext, dialogue } };
     setSuggestion(null);
     setNotice('');
 
-    setInput('');
+    if (!regenerate) setInput('');
     setIsReplying(true);
-    setMessages((previous) => [...previous, { id: createMessageId(), role: 'user', text: content }]);
+    setPreview('');
+    if (!regenerate) setMessages((previous) => [...previous, { id: createMessageId(), role: 'user', text: content }]);
+    else setMessages(previous => previous[previous.length - 1]?.role === 'assistant' ? previous.slice(0, -1) : previous);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
-    const auth = getAuthHeader();
-    const { context: shoppingContext, dialogue } = conversation.current.owner === auth.Authorization ? conversation.current : {};
-    conversation.current = {};
+    active.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 50000);
+    const current = () => active.current === controller && auth.Authorization === getAuthHeader().Authorization;
     try {
       const kind = smallTalk(content.replace(/[。！!？?~～.]+$/, '').trim());
       const browserVector = kind ? undefined : await browserSearch.encode(content);
-      if (auth.Authorization !== getAuthHeader().Authorization) return;
+      if (!current()) return;
       const debugQuery = debugAvailable && debugEnabled ? '?debug=1' : '';
       const response = await fetch(`${getApiBaseUrl()}/chat/rag${debugQuery}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
           ...auth,
         },
-        body: JSON.stringify({ message: content, browserVector, clientProfile: buildClientPreferenceProfile(), shoppingContext, dialogue }),
+        body: JSON.stringify({ message: content, browserVector, clientProfile: buildClientPreferenceProfile(), shoppingContext, dialogue, regenerate }),
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        throw new Error('request failed');
-      }
-
-      const data = await response.json();
-      if (auth.Authorization !== getAuthHeader().Authorization) return;
+      const data = await readChatStream(response, value => {
+        if (current()) setPreview(value);
+      });
+      if (!current()) return;
+      if (data.agentPlan || data.mode?.includes('shopping-agent')) retry.current = null;
       const casual = data.mode === 'small-talk';
       if (casual && !data.provider && (kind === 'hello' || kind === 'thanks' || kind === 'bye')) {
         data.reply = await browserGreeting(content, dialogue?.lastReply) || data.reply;
-        if (auth.Authorization !== getAuthHeader().Authorization) return;
+        if (!current()) return;
       }
       conversation.current = {
         owner: auth.Authorization, context: data.shoppingContext,
@@ -355,6 +375,7 @@ export default function ChatPage() {
         },
       ]);
     } catch {
+      if (!current()) return;
       setMessages((previous) => [
         ...previous,
         {
@@ -367,7 +388,11 @@ export default function ChatPage() {
       ]);
     } finally {
       window.clearTimeout(timeoutId);
-      setIsReplying(false);
+      if (active.current === controller) {
+        active.current = null;
+        setPreview('');
+        setIsReplying(false);
+      }
     }
   };
 
@@ -654,9 +679,16 @@ export default function ChatPage() {
               {isReplying && (
                 <article className="flex justify-start">
                   <div className="rounded-2xl border border-[#66c0f433] bg-[#132434] px-4 py-3 text-sm text-[#9eb4c8]">
-                    正在整理回覆...
+                    <span className="whitespace-pre-wrap">{preview || '讓我看看…'}</span>
                   </div>
                 </article>
+              )}
+              {!isReplying && retry.current && (
+                <button type="button" disabled={saving} title="重新生成" aria-label="重新生成"
+                  className="p-2 text-[#a6dafa] hover:text-white"
+                  onClick={() => sendMessage(retry.current?.text, true)}>
+                  <FaRedo aria-hidden />
+                </button>
               )}
               {controls.error && <p role="alert">{controls.error}</p>}
               {suggestion && (
@@ -687,13 +719,17 @@ export default function ChatPage() {
                 <button
                   data-testid="chat-send"
                   type="button"
-                  aria-label="送出訊息"
-                  onClick={() => sendMessage()}
-                  disabled={isReplying || !input.trim()}
+                  aria-label={isReplying ? '停止生成' : '送出訊息'}
+                  onClick={() => {
+                    if (!isReplying) return sendMessage();
+                    cancel();
+                    setNotice('已停止回覆。');
+                  }}
+                  disabled={!isReplying && (!input.trim() || saving)}
                   className="steam-btn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md p-0 text-sm disabled:cursor-not-allowed disabled:opacity-60 sm:h-auto sm:w-auto sm:gap-2 sm:px-4 sm:py-3"
                 >
-                  <FaPaperPlane aria-hidden />
-                  <span className="sr-only sm:not-sr-only">送出</span>
+                  {isReplying ? <FaStop aria-hidden /> : <FaPaperPlane aria-hidden />}
+                  <span className="sr-only sm:not-sr-only">{isReplying ? '停止' : '送出'}</span>
                 </button>
               </div>
             </div>

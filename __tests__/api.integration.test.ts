@@ -28,6 +28,25 @@ describe('API integration', () => {
     return { status: res.status, body: payload };
   };
 
+  test('SSE preserves final reply and blocks replay of shopping actions', async () => {
+    const ask = async (body, path = '/chat/rag/stream') => {
+      const res = await fetch(baseUrl + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify(body),
+      });
+      expect(res.headers.get('content-type')).toContain('text/event-stream');
+      const text = await res.text();
+      expect(text).toMatch(/^event: done\ndata: /);
+      return JSON.parse(text.split('data: ')[1]);
+    };
+    const body = { message: '推薦一款遊戲' };
+    const normal = await requestJson('/chat/rag', { method: 'POST', body: JSON.stringify(body) });
+    expect(await ask(body, '/chat/rag')).toEqual(normal.body);
+    const replay = await ask({ message: '第一款加入購物車', regenerate: true, shoppingContext: normal.body.shoppingContext });
+    expect(replay.mode).toBe('clarification');
+    expect(replay.agentPlan).toBeUndefined();
+  });
+
   test('casual conversation varies and never confirms a purchase', async () => {
     const ask = async (message, lastReply) => (await requestJson('/chat/rag', {
       method: 'POST', body: JSON.stringify({ message, dialogue: { lastReply } }),

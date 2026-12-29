@@ -41,7 +41,7 @@ export function parseSelection(calls: unknown, allowed: Tool[], text: string): T
 }
 
 export async function selectCatalogTool(
-  intent: Intent, text: string, titles: number, openai: RouteDeps['openaiClient']
+  intent: Intent, text: string, titles: number, openai: RouteDeps['openaiClient'], signal?: AbortSignal
 ): Promise<{ name: Tool; provider: Provider } | undefined> {
   const provider = process.env.CATALOG_TOOL_PROVIDER;
   if (provider !== 'ollama' && provider !== 'openai') return;
@@ -65,13 +65,13 @@ export async function selectCatalogTool(
       const result = await openai.chat.completions.create({
         model: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini', messages, tools,
         tool_choice: 'required', parallel_tool_calls: false,
-      }, { timeout: 5000, maxRetries: 0 });
+      }, { timeout: 5000, maxRetries: 0, signal });
       calls = result.choices[0]?.message.tool_calls;
     } else {
       const base = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
       const response = await fetch(base + '/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(6000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000),
         body: JSON.stringify({
           model: process.env.OLLAMA_TOOL_MODEL || 'qwen2.5:1.5b', messages, tools,
           stream: false, options: { temperature: 0, seed: 1, num_predict: 160 },
