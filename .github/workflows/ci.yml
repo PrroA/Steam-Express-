@@ -50,6 +50,9 @@ jobs:
       - name: RAG answer quality gate
         run: npm run test:rag-answer-eval
 
+      - name: Recommendation quality gate
+        run: npm run test:recommendation-eval
+
       - name: Test
         run: npm test
 

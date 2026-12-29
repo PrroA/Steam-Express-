@@ -8,6 +8,7 @@
     "search:eval": "npm run build:backend && node scripts/catalog-search.js evaluate",
     "search:holdout": "npm run build:backend && node scripts/evaluate-vectors.js",
     "search:router": "npm run build:backend && npm run build:server && node scripts/evaluate-router.js",
+    "test:recommendation-eval": "npm run build:backend && npm run build:server && node scripts/evaluate-recommendations.js",
     "test:catalog-tools": "npm run build:backend && npm run build:server && node scripts/test-catalog-tools.js",
     "search:browser-index": "npm run build:backend && node scripts/build-browser-index.js",
     "search:offline": "npm run build:backend && node scripts/catalog-search.js offline",
